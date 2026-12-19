@@ -23,7 +23,9 @@ DOWNLOADS=$SITE/data/downloads
 PM2_NAME=oss-api
 export PATH=$PATH:/usr/local/bin:/usr/bin
 
-mkdir -p "$SITE/backups" "$DOWNLOADS" "$SITE/server"
+mkdir -p "$SITE/backups" "$DOWNLOADS" "$SITE/server" "$SITE/data/private-business-documents"
+chown oss:oss "$SITE/data" "$SITE/data/private-business-documents" 2>/dev/null || true
+grep -q '^OSS_PRIVATE_DOCUMENTS_DIR=' "$SITE/.env" || echo "OSS_PRIVATE_DOCUMENTS_DIR=$SITE/data/private-business-documents" >> "$SITE/.env"
 exec > >(tee -a /var/log/oss-deploy.log) 2>&1
 
 exec 9>/var/lock/oss-deploy.lock

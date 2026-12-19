@@ -2144,7 +2144,10 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
     }catch(error){next(error);}
   });
 
-  const privateUploadDirectory = path.resolve(process.cwd(), ".private-business-documents");
+  // Production keeps uploads in the site's data folder, because the release folder is replaced on every deploy.
+  const privateUploadDirectory = path.resolve(
+    process.env.OSS_PRIVATE_DOCUMENTS_DIR ?? path.join(process.cwd(), ".private-business-documents"),
+  );
   mkdirSync(privateUploadDirectory, { recursive: true });
   const documentUpload = multer({
     storage: multer.diskStorage({
