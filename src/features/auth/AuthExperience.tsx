@@ -282,10 +282,10 @@ export function AuthExperiencePage({ mode }: { mode: "login" | "register" }) {
         <span className="section-kicker">SECURE ACCOUNT ACCESS</span>
         <h1>{mode === "register" ? "Create your account" : "Welcome back"}</h1>
         <OtpForm initialMode={mode} />
-        <div className="auth-app-downloads" aria-label="Android apps">
-          <p className="auth-description">Prefer the Android app?</p>
+        <div className="oss-app-downloads" aria-label="Android apps">
+          <p className="oss-muted" style={{ fontSize: "var(--text-small)" }}>Prefer the Android app?</p>
           {androidApps.map((app) => (
-            <a key={app.href} className="button-secondary full-button" href={app.href} download>
+            <a key={app.href} className="oss-btn oss-btn-outline oss-btn-block" href={app.href} download>
               {app.label}
             </a>
           ))}
