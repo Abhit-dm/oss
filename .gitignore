@@ -1,0 +1,16 @@
+
+# Continuity
+SESSION_HANDOFF.md
+.continuity/
+.mcp.json
+
+# Dependencies and build output
+node_modules/
+dist/
+dist-server/
+
+# Local environment configuration
+.env
+.env.*
+!.env.example
+.private-business-documents/
