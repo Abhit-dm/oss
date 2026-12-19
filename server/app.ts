@@ -750,7 +750,7 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
       );
       if (!owned.rowCount) throw new BusinessError("ACCESS_DENIED",403,"You do not own this business.");
       const result = await businessDatabase().query(
-        "SELECT id,name,slug,sku,regular_price_minor,sale_price_minor,status,featured,created_at FROM products WHERE business_id=$1 ORDER BY created_at DESC",
+        "SELECT id,name,slug,sku,description,regular_price_minor,sale_price_minor,tax_percent,status,featured,created_at FROM products WHERE business_id=$1 ORDER BY created_at DESC",
         [request.params.businessId],
       );
       response.json({ data:{items:result.rows} });

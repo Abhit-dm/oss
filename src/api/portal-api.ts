@@ -50,6 +50,7 @@ export type Product = {
   sku: string | null;
   regular_price_minor: Money;
   sale_price_minor: Money | null;
+  tax_percent?: Money;
   status: string;
   business_name?: string;
 };
@@ -203,6 +204,8 @@ export const deliveryApi = {
   myRoutes: () => apiRequest<ClaimedRoute[]>("/delivery/routes/mine"),
   updateStop: (assignmentId: string, status: string) =>
     apiRequest<void>(`/delivery/assignments/${assignmentId}/status`, { method: "PATCH", body: JSON.stringify({ status }) }),
+  sendLocation: (assignmentId: string, location: { latitude: number; longitude: number; accuracyM: number | null }) =>
+    apiRequest<void>(`/delivery/assignments/${assignmentId}/location`, { method: "POST", body: JSON.stringify(location) }),
 };
 
 export const adminApi = {

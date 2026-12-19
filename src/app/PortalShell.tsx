@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { getCurrentUser, logout, type AuthUser } from "../auth-api";
+import { getCurrentUser, logout, type AuthUser } from "../api/auth-api";
 
 type GuardState =
   | { status: "loading" }

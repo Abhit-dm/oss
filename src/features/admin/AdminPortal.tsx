@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { errorMessage } from "../api-client";
-import { adminApi, type AdminBusiness, type PendingDeliveryProfile } from "../portal-api";
-import { PortalShell } from "./PortalShell";
+import { errorMessage } from "../../api/api-client";
+import { adminApi, type AdminBusiness, type PendingDeliveryProfile } from "../../api/portal-api";
+import { PortalShell } from "../../app/PortalShell";
 
 export function AdminPortalPage() {
   return (

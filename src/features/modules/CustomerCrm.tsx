@@ -1,5 +1,5 @@
 import { useEffect,useState } from "react";
-import { getMyCrmProfile } from "./auth-api";
+import { getMyCrmProfile } from "../../api/auth-api";
 
 export function CustomerCrmPage() {
   const [profile,setProfile]=useState<{full_name:string;phone:string;cashback_available:string|number;loyalty_points:string|number;loyalty_tier:string}|null>(null);

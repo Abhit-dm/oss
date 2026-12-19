@@ -1,5 +1,5 @@
 import { useEffect,useState,type FormEvent } from "react";
-import { getHotels } from "./auth-api";
+import { getHotels } from "../../api/auth-api";
 
 export function HotelBookingPage() {
   const [city,setCity]=useState("");

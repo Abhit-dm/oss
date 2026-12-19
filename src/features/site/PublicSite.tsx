@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { MapPicker, type LatLng } from "../maps/MapPicker";
+import { MapPicker, type LatLng } from "../../ui/maps/MapPicker";
 
 type Money = number | string;
 

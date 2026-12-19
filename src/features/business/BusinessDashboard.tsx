@@ -1,0 +1,146 @@
+import { useEffect, useMemo, useState } from "react";
+import { ClipboardList, Globe, LayoutDashboard, MapPinned, Package, Settings } from "lucide-react";
+import { errorMessage } from "../../api/api-client";
+import { businessApi, orderApi, type MyBusiness, type OrderSummary, type Product } from "../../api/portal-api";
+import { PortalShell } from "../../app/PortalShell";
+import { OrdersPanel, PincodesPanel, WebsitePanel } from "./BusinessPanels";
+import { ProductsPanel } from "./ProductsPanel";
+
+type Section = "overview" | "products" | "areas" | "website" | "orders";
+
+const sections: { key: Section; label: string; icon: typeof Package }[] = [
+  { key: "overview", label: "Overview", icon: LayoutDashboard },
+  { key: "products", label: "Products", icon: Package },
+  { key: "areas", label: "Delivery areas", icon: MapPinned },
+  { key: "website", label: "Website", icon: Globe },
+  { key: "orders", label: "Orders", icon: ClipboardList },
+];
+
+export function BusinessDashboardPage() {
+  return (
+    <PortalShell title="Business dashboard" allowedRoles={["business_owner"]}>
+      {() => <BusinessWorkspace />}
+    </PortalShell>
+  );
+}
+
+function BusinessWorkspace() {
+  const [businesses, setBusinesses] = useState<MyBusiness[] | null>(null);
+  const [businessId, setBusinessId] = useState("");
+  const [section, setSection] = useState<Section>("overview");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    businessApi.mine()
+      .then((list) => {
+        setBusinesses(list);
+        setBusinessId(list[0]?.id ?? "");
+      })
+      .catch((caught) => setError(errorMessage(caught, "Could not load your businesses.")));
+  }, []);
+
+  if (error) return <p role="alert" className="ui-alert ui-alert-error">{error}</p>;
+  if (!businesses) return <p role="status" className="ui-muted">Loading your businesses…</p>;
+  if (!businesses.length) {
+    return (
+      <section className="ui-card" style={{ maxWidth: 560, margin: "24px auto" }}>
+        <h2 style={{ marginTop: 0 }}>Start selling on OSS</h2>
+        <p className="ui-muted">Register your business, add products or services, choose delivery pincodes and publish a website. It takes about ten minutes.</p>
+        <a className="ui-btn" href="/register-business">Register your business</a>
+      </section>
+    );
+  }
+
+  const current = businesses.find((business) => business.id === businessId) ?? businesses[0]!;
+
+  return (
+    <div className="ui-app">
+      <aside className="ui-sidebar" aria-label="Business navigation">
+        <div className="ui-sidebar-title">{current.name}</div>
+        {sections.map(({ key, label, icon: Icon }) => (
+          <button key={key} type="button" className={section === key ? "active" : ""} onClick={() => setSection(key)} aria-current={section === key ? "page" : undefined}>
+            <Icon size={16} aria-hidden="true" /> {label}
+          </button>
+        ))}
+        <a href="/register-business" style={{ marginTop: 10, padding: "9px 10px", color: "#3d443f", fontSize: 14, display: "flex", gap: 10, alignItems: "center" }}>
+          <Settings size={16} aria-hidden="true" /> Business profile
+        </a>
+      </aside>
+
+      <main className="ui-main">
+        <div className="ui-page-head">
+          <div>
+            <h1>{sections.find((item) => item.key === section)?.label}</h1>
+            <span className="ui-muted">{current.name}{current.requestedSubdomain ? ` · ${current.requestedSubdomain}.oss.abhitcare.cloud` : ""}</span>
+          </div>
+          {businesses.length > 1 && (
+            <label className="ui-field">
+              Business
+              <select value={current.id} onChange={(event) => setBusinessId(event.target.value)}>
+                {businesses.map((business) => (
+                  <option key={business.id} value={business.id}>{business.name} ({business.status})</option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+
+        {current.status !== "active" && (
+          <p className="ui-alert ui-alert-error" style={{ background: "#fffaeb", color: "#93370d", borderColor: "#fedf89" }} role="status">
+            Your business is {current.status.replace(/_/g, " ")}. Customers see your products after OSS approves it.
+          </p>
+        )}
+
+        {section === "overview" && <Overview businessId={current.id} />}
+        {section === "products" && <ProductsPanel businessId={current.id} />}
+        {section === "areas" && <PincodesPanel businessId={current.id} />}
+        {section === "website" && (
+          <WebsitePanel
+            businessId={current.id}
+            businessName={current.name}
+            location={current.latitude !== null && current.longitude !== null ? { latitude: current.latitude, longitude: current.longitude } : null}
+          />
+        )}
+        {section === "orders" && <OrdersPanel businessId={current.id} />}
+      </main>
+    </div>
+  );
+}
+
+function Overview({ businessId }: { businessId: string }) {
+  const [products, setProducts] = useState<Product[] | null>(null);
+  const [orders, setOrders] = useState<OrderSummary[] | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    Promise.all([businessApi.products(businessId), orderApi.list(businessId)])
+      .then(([productList, orderList]) => {
+        setProducts(productList.items);
+        setOrders(orderList.items);
+      })
+      .catch((caught) => setError(errorMessage(caught, "Could not load your numbers.")));
+  }, [businessId]);
+
+  const live = useMemo(() => products?.filter((product) => product.status === "active").length ?? 0, [products]);
+  const pending = useMemo(() => orders?.filter((order) => !["delivered", "cancelled"].includes(order.status)).length ?? 0, [orders]);
+
+  return (
+    <div style={{ display: "grid", gap: 16 }}>
+      {error && <p role="alert" className="ui-alert ui-alert-error">{error}</p>}
+      <div className="ui-kpis">
+        <div className="ui-card ui-kpi"><span>Live products</span><strong>{products ? live : "…"}</strong></div>
+        <div className="ui-card ui-kpi"><span>Total products</span><strong>{products ? products.length : "…"}</strong></div>
+        <div className="ui-card ui-kpi"><span>Open orders</span><strong>{orders ? pending : "…"}</strong></div>
+        <div className="ui-card ui-kpi"><span>Orders all time</span><strong>{orders ? orders.length : "…"}</strong></div>
+      </div>
+      <div className="ui-card">
+        <h2 style={{ marginTop: 0, fontSize: 18 }}>Get your store ready</h2>
+        <ol className="ui-muted" style={{ paddingLeft: 18, lineHeight: 1.9 }}>
+          <li>Add products with prices and GST in <strong>Products</strong>.</li>
+          <li>Choose the pincodes you deliver to in <strong>Delivery areas</strong>.</li>
+          <li>Pick a template, add your details and publish in <strong>Website</strong>.</li>
+        </ol>
+      </div>
+    </div>
+  );
+}

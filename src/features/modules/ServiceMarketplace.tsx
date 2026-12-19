@@ -1,5 +1,5 @@
 import { useEffect,useState } from "react";
-import { getServices } from "./auth-api";
+import { getServices } from "../../api/auth-api";
 
 export function ServiceMarketplacePage() {
   const [items,setItems]=useState<Array<{id:string;name:string;description:string|null;regular_price_minor:string|number|null;sale_price_minor:string|number|null;duration_minutes:number;business_name?:string}>>([]);

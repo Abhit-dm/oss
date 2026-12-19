@@ -1,24 +1,25 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import App from "./App";
-import { AuthExperiencePage, ProtectedPortal } from "./AuthExperience";
-import { BusinessRegistrationGate } from "./BusinessRegistration";
-import { WebsiteBuilderPage } from "./WebsiteTemplates";
-import { MarketplacePage } from "./Ecommerce";
-import { ServiceMarketplacePage } from "./ServiceMarketplace";
-import { BusBookingPage } from "./BusBooking";
-import { HotelBookingPage } from "./HotelBooking";
-import { CustomerCrmPage } from "./CustomerCrm";
-import { BillingPage } from "./Billing";
-import { FleetPage } from "./Fleet";
-import { AdminPortalPage } from "./portals/AdminPortal";
-import { AffiliatePortalPage } from "./portals/AffiliatePortal";
-import { BusinessPortalPage } from "./portals/BusinessPortal";
-import { CustomerShopPage } from "./portals/CustomerShop";
-import { DeliveryPortalPage } from "./portals/DeliveryPortal";
-import { GetAppPage } from "./portals/GetAppPage";
-import { PublicSitePage, siteSubdomainFromLocation } from "./site/PublicSite";
-import "./index.css";
+import "./ui/base.css";
+import "./ui/shell.css";
+import { HomePage } from "./features/home/HomePage";
+import { AuthExperiencePage, ProtectedPortal } from "./features/auth/AuthExperience";
+import { BusinessRegistrationGate } from "./features/business/BusinessRegistration";
+import { BusinessDashboardPage } from "./features/business/BusinessDashboard";
+import { ShopPage } from "./features/shop/ShopPage";
+import { DeliveryPage } from "./features/delivery/DeliveryPage";
+import { AdminPortalPage } from "./features/admin/AdminPortal";
+import { AffiliatePortalPage } from "./features/affiliate/AffiliatePortal";
+import { GetAppPage } from "./features/apps/GetAppPage";
+import { PublicSitePage, siteSubdomainFromLocation } from "./features/site/PublicSite";
+import { WebsiteBuilderPage } from "./features/modules/WebsiteTemplates";
+import { MarketplacePage } from "./features/modules/Ecommerce";
+import { ServiceMarketplacePage } from "./features/modules/ServiceMarketplace";
+import { BusBookingPage } from "./features/modules/BusBooking";
+import { HotelBookingPage } from "./features/modules/HotelBooking";
+import { CustomerCrmPage } from "./features/modules/CustomerCrm";
+import { BillingPage } from "./features/modules/Billing";
+import { FleetPage } from "./features/modules/Fleet";
 
 const pathname = window.location.pathname;
 const authMode = pathname === "/register" ? "register" : "login";
@@ -26,43 +27,34 @@ const protectedPaths = new Set(["/crm", "/vendor"]);
 
 const siteSubdomain = siteSubdomainFromLocation(window.location.hostname, pathname);
 
+const pages: Record<string, React.ReactElement> = {
+  "/": <HomePage />,
+  "/login": <AuthExperiencePage mode={authMode} />,
+  "/register": <AuthExperiencePage mode={authMode} />,
+  "/register-business": <BusinessRegistrationGate />,
+  "/business": <BusinessDashboardPage />,
+  "/shop": <ShopPage />,
+  "/transport": <DeliveryPage />,
+  "/delivery": <DeliveryPage />,
+  "/admin": <AdminPortalPage />,
+  "/employee": <AdminPortalPage />,
+  "/affiliate": <AffiliatePortalPage />,
+  "/get-app": <GetAppPage />,
+  "/website-builder": <WebsiteBuilderPage />,
+  "/marketplace": <MarketplacePage />,
+  "/services": <ServiceMarketplacePage />,
+  "/buses": <BusBookingPage />,
+  "/hotels": <HotelBookingPage />,
+  "/customer": <CustomerCrmPage />,
+  "/billing": <BillingPage />,
+  "/fleet": <FleetPage />,
+};
+
 const page = siteSubdomain
   ? <PublicSitePage subdomain={siteSubdomain} />
-  : pathname === "/login" || pathname === "/register"
-  ? <AuthExperiencePage mode={authMode} />
-  : pathname === "/register-business"
-    ? <BusinessRegistrationGate />
-  : pathname === "/website-builder"
-    ? <WebsiteBuilderPage />
-  : pathname === "/marketplace"
-    ? <MarketplacePage />
-  : pathname === "/shop"
-    ? <CustomerShopPage />
-  : pathname === "/services"
-    ? <ServiceMarketplacePage />
-  : pathname === "/buses"
-    ? <BusBookingPage />
-  : pathname === "/hotels"
-    ? <HotelBookingPage />
-  : pathname === "/customer"
-    ? <CustomerCrmPage />
-  : pathname === "/billing"
-    ? <BillingPage />
-  : pathname === "/affiliate"
-    ? <AffiliatePortalPage />
-  : pathname === "/business"
-    ? <BusinessPortalPage />
-  : pathname === "/transport"
-    ? <DeliveryPortalPage />
-  : pathname === "/admin" || pathname === "/employee"
-    ? <AdminPortalPage />
-  : pathname === "/fleet"
-    ? <FleetPage />
-  : pathname === "/get-app"
-    ? <GetAppPage />
   : protectedPaths.has(pathname)
     ? <ProtectedPortal />
-    : <App />;
+    : pages[pathname] ?? <HomePage />;
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

@@ -1,5 +1,5 @@
 import { useEffect,useState,type FormEvent } from "react";
-import { createBusinessProduct,getBusinessProducts,getMarketplaceProducts,type AuthUser } from "./auth-api";
+import { createBusinessProduct,getBusinessProducts,getMarketplaceProducts,type AuthUser } from "../../api/auth-api";
 
 export function MarketplacePage() {
   const [search,setSearch]=useState("");

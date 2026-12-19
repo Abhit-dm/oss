@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ApiError, errorMessage, rupees } from "../api-client";
-import { getAffiliateDashboard, type AuthUser } from "../auth-api";
-import { affiliateApi } from "../portal-api";
-import { PortalShell } from "./PortalShell";
+import { ApiError, errorMessage, rupees } from "../../api/api-client";
+import { getAffiliateDashboard, type AuthUser } from "../../api/auth-api";
+import { affiliateApi } from "../../api/portal-api";
+import { PortalShell } from "../../app/PortalShell";
 
 type Dashboard = {
   affiliate: { id: string; affiliate_code: string; status: string };

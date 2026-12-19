@@ -10,7 +10,7 @@ import {
   startOtp,
   verifyOtp,
   type AuthUser,
-} from "./auth-api";
+} from "../../api/auth-api";
 
 type Props = {
   initialMode?: "login" | "register";

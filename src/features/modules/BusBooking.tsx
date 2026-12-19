@@ -1,5 +1,5 @@
 import { useState,type FormEvent } from "react";
-import { searchBusSchedules } from "./auth-api";
+import { searchBusSchedules } from "../../api/auth-api";
 
 export function BusBookingPage() {
   const [from,setFrom]=useState("");

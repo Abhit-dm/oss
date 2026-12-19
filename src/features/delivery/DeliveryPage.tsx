@@ -1,0 +1,317 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ApiError, errorMessage, rupees } from "../../api/api-client";
+import {
+  deliveryApi,
+  type AvailableRoute,
+  type AvailabilityStatus,
+  type ClaimedRoute,
+  type DeliveryProfile,
+  type DeliveryProfileInput,
+  type RouteStop,
+} from "../../api/portal-api";
+import { PortalShell } from "../../app/PortalShell";
+
+const nextStatus: Record<string, string | undefined> = {
+  accepted: "reaching_pickup",
+  reaching_pickup: "arrived_pickup",
+  arrived_pickup: "picked_up",
+  picked_up: "on_the_way",
+  on_the_way: "reaching_customer",
+  reaching_customer: "delivered",
+};
+
+const stepLabel: Record<string, string> = {
+  accepted: "Accepted",
+  reaching_pickup: "Heading to store",
+  arrived_pickup: "Arrived at store",
+  picked_up: "Picked up orders",
+  on_the_way: "On the way",
+  reaching_customer: "Arrived at customer",
+  delivered: "Delivered",
+  failed: "Could not deliver",
+  cancelled: "Cancelled",
+  returned: "Returned",
+};
+
+const finished = new Set(["delivered", "failed", "cancelled", "returned"]);
+
+export function DeliveryPage() {
+  return (
+    <PortalShell title="Delivery partner" allowedRoles={["delivery_boy"]}>
+      {() => <DeliveryWorkspace />}
+    </PortalShell>
+  );
+}
+
+type AgentState = "loading" | "needs-profile" | "pending" | "ready";
+
+function DeliveryWorkspace() {
+  const [state, setState] = useState<AgentState>("loading");
+  const [profile, setProfile] = useState<DeliveryProfile | null>(null);
+  const [error, setError] = useState("");
+
+  async function probe() {
+    try {
+      const current = await deliveryApi.profile();
+      setProfile(current);
+      setState(current.approvalStatus === "approved" ? "ready" : "pending");
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.code === "PROFILE_REQUIRED") setState("needs-profile");
+      else setError(errorMessage(caught, "Could not load your delivery account."));
+    }
+  }
+
+  useEffect(() => {
+    void probe();
+  }, []);
+
+  if (error) return <p role="alert" className="ui-alert ui-alert-error">{error}</p>;
+  if (state === "loading") return <p role="status" className="ui-muted">Loading…</p>;
+  if (state === "needs-profile") return <ProfileForm onSaved={() => void probe()} />;
+  if (state === "pending") {
+    return (
+      <section className="ui-card" style={{ maxWidth: 560, margin: "24px auto" }}>
+        <h2 style={{ marginTop: 0 }}>Verification in progress</h2>
+        <p className="ui-muted">OSS is reviewing your delivery profile. You can go online and claim routes once it is approved.</p>
+      </section>
+    );
+  }
+  return <Captain initialAvailability={profile?.availability ?? "offline"} name={profile?.fullName ?? ""} />;
+}
+
+function ProfileForm({ onSaved }: { onSaved: () => void }) {
+  const [error, setError] = useState("");
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const input: DeliveryProfileInput = {
+      fullName: String(form.get("fullName")),
+      phone: String(form.get("phone")) || null,
+      address: String(form.get("address")) || null,
+      vehicleType: String(form.get("vehicleType")) || null,
+      vehicleRegistration: String(form.get("vehicleRegistration")) || null,
+      licenceNumber: String(form.get("licenceNumber")) || null,
+      emergencyContact: String(form.get("emergencyContact")) || null,
+    };
+    try {
+      await deliveryApi.createProfile(input);
+      onSaved();
+    } catch (caught) {
+      setError(errorMessage(caught, "Could not save your profile."));
+    }
+  }
+
+  return (
+    <section className="ui-card" style={{ maxWidth: 680, margin: "24px auto", display: "grid", gap: 14 }}>
+      <h2 style={{ margin: 0 }}>Become a delivery partner</h2>
+      <p className="ui-muted" style={{ margin: 0 }}>OSS reviews every profile before you can go online. Add your details once.</p>
+      {error && <p role="alert" className="ui-alert ui-alert-error">{error}</p>}
+      <form className="ui-form-grid" onSubmit={save}>
+        <label className="ui-field">Full name<input name="fullName" required /></label>
+        <label className="ui-field">Phone<input name="phone" placeholder="+91…" /></label>
+        <label className="ui-field ui-wide">Home address<input name="address" /></label>
+        <label className="ui-field">Vehicle<select name="vehicleType" defaultValue="bike">
+          <option value="bike">Bike</option>
+          <option value="scooter">Scooter</option>
+          <option value="cycle">Cycle</option>
+          <option value="van">Van</option>
+        </select></label>
+        <label className="ui-field">Vehicle registration<input name="vehicleRegistration" /></label>
+        <label className="ui-field">Driving licence number<input name="licenceNumber" /></label>
+        <label className="ui-field">Emergency contact<input name="emergencyContact" /></label>
+        <button type="submit" className="ui-btn">Submit for review</button>
+      </form>
+    </section>
+  );
+}
+
+function Captain({ initialAvailability, name }: { initialAvailability: AvailabilityStatus; name: string }) {
+  const [availability, setAvailability] = useState<AvailabilityStatus>(initialAvailability);
+  const [routes, setRoutes] = useState<AvailableRoute[]>([]);
+  const [mine, setMine] = useState<ClaimedRoute[]>([]);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+
+  async function refresh() {
+    try {
+      const [open, claimed] = await Promise.all([deliveryApi.availableRoutes(), deliveryApi.myRoutes()]);
+      setRoutes(open);
+      setMine(claimed);
+    } catch (caught) {
+      setError(errorMessage(caught, "Could not refresh routes."));
+    }
+  }
+
+  useEffect(() => {
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 20000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  async function goOnline(next: AvailabilityStatus) {
+    setError("");
+    try {
+      await deliveryApi.setAvailability(next);
+      setAvailability(next);
+    } catch (caught) {
+      setError(errorMessage(caught, "Could not change your status."));
+    }
+  }
+
+  async function claim(routeId: string) {
+    setError("");
+    setNotice("");
+    try {
+      await deliveryApi.claimRoute(routeId);
+      setNotice("Route accepted. Collect every order on it, then deliver each stop.");
+      await refresh();
+    } catch (caught) {
+      setError(errorMessage(caught, "Could not accept this route."));
+    }
+  }
+
+  async function advance(stopId: string, status: string) {
+    setError("");
+    try {
+      await deliveryApi.updateStop(stopId, status);
+      await refresh();
+    } catch (caught) {
+      setError(errorMessage(caught, "Could not update this stop."));
+    }
+  }
+
+  const activeStop = mine.flatMap((route) => route.stops).find((stop) => !finished.has(stop.status));
+  const busy = mine.length > 0;
+
+  return (
+    <div className="ui-captain">
+      {error && <p role="alert" className="ui-alert ui-alert-error">{error}</p>}
+      {notice && <p role="status" className="ui-alert ui-alert-ok">{notice}</p>}
+
+      <section className={`ui-online ${availability === "online" ? "on" : ""}`} aria-label="Your status">
+        <div>
+          <h2>{availability === "online" ? "You're online" : "You're offline"}</h2>
+          <p>{name ? `Hi ${name.split(" ")[0]}. ` : ""}{availability === "online" ? "Open routes near you are visible." : "Go online to see open routes."}</p>
+        </div>
+        <button
+          type="button"
+          className={`ui-switch ${availability === "online" ? "on" : ""}`}
+          role="switch"
+          aria-checked={availability === "online"}
+          aria-label="Go online"
+          disabled={busy}
+          onClick={() => void goOnline(availability === "online" ? "offline" : "online")}
+        />
+      </section>
+
+      {activeStop && <LiveLocation assignmentId={activeStop.id} />}
+
+      {mine.map((route) => (
+        <section key={route.id} className="ui-card">
+          <div className="ui-page-head" style={{ marginBottom: 6 }}>
+            <h2 style={{ margin: 0, fontSize: 18 }}>Current trip · {route.businessName}</h2>
+            <span className="ui-pill">Pincode {route.pinCode}</span>
+          </div>
+          {route.stops.map((stop, index) => (
+            <StopStep
+              key={stop.id}
+              index={index}
+              stop={stop}
+              isCurrent={stop.id === activeStop?.id}
+              onAdvance={(status) => void advance(stop.id, status)}
+            />
+          ))}
+        </section>
+      ))}
+
+      <section className="ui-card">
+        <h2 style={{ marginTop: 0, fontSize: 18 }}>Open routes</h2>
+        {!routes.length && <div className="ui-empty">No open routes right now. Orders group into routes by store and pincode as customers check out.</div>}
+        {routes.map((route) => (
+          <div key={route.id} className="ui-cart-line" style={{ alignItems: "center" }}>
+            <span>
+              <strong>{route.businessName}</strong>
+              <span className="ui-muted"> · pincode {route.pinCode} · {route.stopCount} stop{route.stopCount === 1 ? "" : "s"}</span>
+            </span>
+            <span><strong>Collect {rupees(route.codTotalMinor)}</strong></span>
+            <button type="button" className="ui-btn" disabled={availability === "offline" || busy} onClick={() => void claim(route.id)}>
+              Accept route
+            </button>
+          </div>
+        ))}
+      </section>
+    </div>
+  );
+}
+
+function StopStep({
+  index,
+  stop,
+  isCurrent,
+  onAdvance,
+}: {
+  index: number;
+  stop: RouteStop;
+  isCurrent: boolean;
+  onAdvance: (status: string) => void;
+}) {
+  const next = nextStatus[stop.status];
+  const done = stop.status === "delivered";
+  return (
+    <div className="ui-trip-step">
+      <span className={`ui-trip-dot ${done ? "done" : isCurrent ? "current" : ""}`} aria-hidden="true" />
+      <div style={{ flex: 1 }}>
+        <strong>Stop {index + 1}: {stop.deliveryAddress}</strong>
+        <div className="ui-muted" style={{ fontSize: 13 }}>
+          {stepLabel[stop.status] ?? stop.status} · Collect {rupees(stop.codAmountMinor)} cash
+        </div>
+        {isCurrent && (
+          <div className="ui-actions" style={{ justifyContent: "flex-start", marginTop: 8 }}>
+            {next && <button type="button" className="ui-btn" onClick={() => onAdvance(next)}>{stepLabel[next]}</button>}
+            {!finished.has(stop.status) && (
+              <button type="button" className="ui-btn ui-btn-danger" onClick={() => onAdvance("failed")}>Could not deliver</button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Shares this phone's position with the trip's current stop while it is in progress. */
+function LiveLocation({ assignmentId }: { assignmentId: string }) {
+  const [status, setStatus] = useState<"starting" | "live" | "unavailable">("starting");
+  const lastSent = useRef(0);
+
+  useEffect(() => {
+    if (!("geolocation" in navigator)) {
+      setStatus("unavailable");
+      return;
+    }
+    const watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        const now = Date.now();
+        if (now - lastSent.current < 15000) return;
+        lastSent.current = now;
+        setStatus("live");
+        deliveryApi.sendLocation(assignmentId, {
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+          accuracyM: position.coords.accuracy || null,
+        }).catch(() => setStatus("unavailable"));
+      },
+      () => setStatus("unavailable"),
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
+    );
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [assignmentId]);
+
+  return (
+    <div className="ui-card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+      <span className={`ui-live ${status === "live" ? "" : "off"}`}>
+        {status === "live" ? "Sharing live location with this trip" : status === "starting" ? "Waiting for GPS…" : "Location unavailable — allow location access for OSS"}
+      </span>
+    </div>
+  );
+}

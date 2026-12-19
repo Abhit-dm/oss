@@ -1,5 +1,5 @@
 import { useEffect,useState } from "react";
-import { getCustomerInvoices } from "./auth-api";
+import { getCustomerInvoices } from "../../api/auth-api";
 
 export function BillingPage() {
   const [items,setItems]=useState<Array<{id:string;invoice_number:string;grand_total_minor:string|number;paid_minor:string|number;status:string;invoice_date:string}>>([]);

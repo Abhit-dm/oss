@@ -8,7 +8,7 @@ import {
   AuthApiError,
   getCurrentUser,
   type AuthUser,
-} from "./auth-api";
+} from "../../api/auth-api";
 
 type Category = { id:string; code:string; name:string; businessKind:"product"|"service"; active:boolean };
 type Plan = { id:string; name:string; amount_minor:string|number; currency:string; billing_cycle:string|null; gst_percent:string|number; description:string|null };
