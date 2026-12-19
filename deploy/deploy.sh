@@ -95,6 +95,8 @@ rm -rf "$PREV"
 [ -d "$LIVE" ] && mv "$LIVE" "$PREV"
 mv "$NEW" "$LIVE"
 chown -R root:root "$LIVE"
+# The API writes business documents to .private-business-documents in its working directory. Keep those in data/.
+ln -sfn "$SITE/data/private-business-documents" "$LIVE/.private-business-documents"
 chown root:oss "$SITE/.env" && chmod 640 "$SITE/.env"
 # Rename into place so a running copy of this script (deploy.sh itself) is never overwritten in place.
 for file in nginx.conf locations.inc pm2.config.cjs deploy.sh backup.sh; do
