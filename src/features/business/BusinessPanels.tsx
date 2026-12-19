@@ -33,17 +33,17 @@ export function PincodesPanel({ businessId }: { businessId: string }) {
   }
 
   return (
-    <section className="ui-card" style={{ display: "grid", gap: 12, maxWidth: 720 }}>
+    <section className="oss-card" style={{ display: "grid", gap: 12, maxWidth: 720 }}>
       <h2 style={{ margin: 0, fontSize: 18 }}>Delivery pincodes</h2>
-      <p className="ui-muted" style={{ margin: 0 }}>Enter the 6-digit pincodes you deliver to, separated by commas. Orders from other areas are blocked.</p>
-      <label className="ui-field">
+      <p className="oss-muted" style={{ margin: 0 }}>Enter the 6-digit pincodes you deliver to, separated by commas. Orders from other areas are blocked.</p>
+      <label className="oss-field">
         Pincodes
         <textarea value={text} onChange={(event) => setText(event.target.value)} rows={3} />
       </label>
-      <div><button type="button" className="ui-btn" onClick={() => void save()}>Save pincodes</button></div>
-      {message && <p role="status" className="ui-alert ui-alert-ok">{message}</p>}
-      {error && <p role="alert" className="ui-alert ui-alert-error">{error}</p>}
-      <p className="ui-muted" style={{ margin: 0 }}>Currently serving: <strong>{saved.length ? saved.join(", ") : "none"}</strong></p>
+      <div><button type="button" className="oss-btn oss-btn-primary" onClick={() => void save()}>Save pincodes</button></div>
+      {message && <p role="status" className="oss-alert oss-alert-success">{message}</p>}
+      {error && <p role="alert" className="oss-alert oss-alert-error">{error}</p>}
+      <p className="oss-muted" style={{ margin: 0 }}>Currently serving: <strong>{saved.length ? saved.join(", ") : "none"}</strong></p>
     </section>
   );
 }
@@ -117,46 +117,46 @@ export function WebsitePanel({
 
   return (
     <div style={{ display: "grid", gap: 16 }}>
-      {message && <p role="status" className="ui-alert ui-alert-ok">{message}</p>}
-      {error && <p role="alert" className="ui-alert ui-alert-error">{error}</p>}
+      {message && <p role="status" className="oss-alert oss-alert-success">{message}</p>}
+      {error && <p role="alert" className="oss-alert oss-alert-error">{error}</p>}
 
-      <section className="ui-card">
+      <section className="oss-card">
         <h2 style={{ marginTop: 0, fontSize: 18 }}>1. Choose a template</h2>
-        <div className="ui-grid ui-grid-3">
+        <div className="oss-grid-3">
           {templates.map((template) => (
             <button
               key={template.id}
               type="button"
               onClick={() => void chooseTemplate(template.id)}
-              className="ui-card"
+              className="oss-card"
               style={{ textAlign: "left", cursor: "pointer", borderColor: template.id === templateId ? "#2f664c" : undefined, borderWidth: template.id === templateId ? 2 : 1 }}
             >
               <strong>{template.name}</strong>
-              <div className="ui-muted" style={{ fontSize: 13 }}>{template.description ?? template.category}</div>
+              <div className="oss-muted" style={{ fontSize: 13 }}>{template.description ?? template.category}</div>
             </button>
           ))}
         </div>
       </section>
 
-      <section className="ui-card" style={{ display: "grid", gap: 14 }}>
+      <section className="oss-card" style={{ display: "grid", gap: 14 }}>
         <h2 style={{ margin: 0, fontSize: 18 }}>2. Your details</h2>
-        <div className="ui-form-grid">
-          <label className="ui-field">Heading<input value={heading} onChange={(event) => setHeading(event.target.value)} /></label>
-          <label className="ui-field">Tagline<input value={tagline} onChange={(event) => setTagline(event.target.value)} /></label>
-          <label className="ui-field">Contact phone<input value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
-          <label className="ui-field">Address<input value={address} onChange={(event) => setAddress(event.target.value)} /></label>
+        <div className="oss-form-grid">
+          <label className="oss-field">Heading<input value={heading} onChange={(event) => setHeading(event.target.value)} /></label>
+          <label className="oss-field">Tagline<input value={tagline} onChange={(event) => setTagline(event.target.value)} /></label>
+          <label className="oss-field">Contact phone<input value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
+          <label className="oss-field">Address<input value={address} onChange={(event) => setAddress(event.target.value)} /></label>
         </div>
-        <div className="ui-actions" style={{ justifyContent: "flex-start" }}>
-          <button type="button" className="ui-btn ui-btn-ghost" onClick={() => void saveDraft()}>Save draft</button>
-          <button type="button" className="ui-btn" onClick={() => void publish()} disabled={!templateId}>Publish website</button>
+        <div className="oss-actions" style={{ justifyContent: "flex-start" }}>
+          <button type="button" className="oss-btn oss-btn-outline" onClick={() => void saveDraft()}>Save draft</button>
+          <button type="button" className="oss-btn oss-btn-primary" onClick={() => void publish()} disabled={!templateId}>Publish website</button>
         </div>
       </section>
 
-      <section className="ui-card" style={{ display: "grid", gap: 12 }}>
+      <section className="oss-card" style={{ display: "grid", gap: 12 }}>
         <h2 style={{ margin: 0, fontSize: 18 }}>3. Business location</h2>
-        <p className="ui-muted" style={{ margin: 0 }}>Pin your shop or office. The published website shows this location.</p>
+        <p className="oss-muted" style={{ margin: 0 }}>Pin your shop or office. The published website shows this location.</p>
         <MapPicker value={location} onChange={setLocation} label="Pin the business location on the map" height={260} />
-        <div><button type="button" className="ui-btn ui-btn-ghost" onClick={() => void saveLocation()}>Save location</button></div>
+        <div><button type="button" className="oss-btn oss-btn-outline" onClick={() => void saveLocation()}>Save location</button></div>
       </section>
     </div>
   );
@@ -173,13 +173,13 @@ export function OrdersPanel({ businessId }: { businessId: string }) {
   }, [businessId]);
 
   return (
-    <section className="ui-card">
+    <section className="oss-card">
       <h2 style={{ marginTop: 0, fontSize: 18 }}>Orders</h2>
-      {error && <p role="alert" className="ui-alert ui-alert-error">{error}</p>}
-      {orders === null && !error && <p className="ui-muted">Loading orders…</p>}
-      {orders && !orders.length && <div className="ui-empty">No orders yet. Orders appear here when customers check out.</div>}
+      {error && <p role="alert" className="oss-alert oss-alert-error">{error}</p>}
+      {orders === null && !error && <p className="oss-muted">Loading orders…</p>}
+      {orders && !orders.length && <div className="oss-empty">No orders yet. Orders appear here when customers check out.</div>}
       {orders && orders.length > 0 && (
-        <table className="ui-table">
+        <table className="oss-table">
           <thead>
             <tr><th>Order</th><th>Status</th><th>Payment</th><th className="num">Amount</th></tr>
           </thead>

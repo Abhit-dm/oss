@@ -923,12 +923,15 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
   app.get("/api/v1/marketplace/products", async (request,response,next)=>{
     try{
       const search=typeof request.query.search==="string"?`%${request.query.search}%`:null;
+      const pinCode=typeof request.query.pinCode==="string"&&/^[0-9]{6}$/.test(request.query.pinCode)?request.query.pinCode:null;
       const result=await businessDatabase().query(
         `SELECT p.id,p.business_id,p.name,p.slug,p.description,p.sku,p.regular_price_minor,p.sale_price_minor,p.tax_percent,p.status,p.featured,b.name AS business_name
          FROM products p JOIN businesses b ON b.id=p.business_id
          WHERE p.status='active' AND ($1::text IS NULL OR p.name ILIKE $1 OR p.description ILIKE $1)
+           AND ($2::text IS NULL OR EXISTS (
+             SELECT 1 FROM business_delivery_pincodes d WHERE d.business_id=p.business_id AND d.pin_code=$2 AND d.active))
          ORDER BY p.featured DESC,p.created_at DESC LIMIT 100`,
-        [search],
+        [search,pinCode],
       );
       response.json({data:{items:result.rows}});
     }catch(error){next(error);}

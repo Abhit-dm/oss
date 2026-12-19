@@ -1,7 +1,10 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
+// Legacy screens (auth, admin, affiliate, modules) still use base.css. It loads first so the design system wins where both define a rule.
 import "./ui/base.css";
-import "./ui/shell.css";
+import "./ui/design/tokens.css";
+import "./ui/design/components.css";
+import "./ui/design/layouts.css";
 import { HomePage } from "./features/home/HomePage";
 import { AuthExperiencePage, ProtectedPortal } from "./features/auth/AuthExperience";
 import { BusinessRegistrationGate } from "./features/business/BusinessRegistration";

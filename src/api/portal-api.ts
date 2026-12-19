@@ -162,7 +162,8 @@ export const orderApi = {
 };
 
 export const marketplaceApi = {
-  products: () => apiRequest<{ items: Product[] }>("/marketplace/products"),
+  products: (pinCode?: string) =>
+    apiRequest<{ items: Product[] }>(pinCode ? `/marketplace/products?pinCode=${encodeURIComponent(pinCode)}` : "/marketplace/products"),
 };
 
 export const businessApi = {

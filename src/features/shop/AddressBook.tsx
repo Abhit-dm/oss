@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
+import { Trash2 } from "lucide-react";
 import { errorMessage } from "../../api/api-client";
-import { MapPicker, type LatLng } from "../../ui/maps/MapPicker";
 import { addressApi, type Address } from "../../api/portal-api";
+import { MapPicker, type LatLng } from "../../ui/maps/MapPicker";
 
 export function AddressBook({
   addresses,
@@ -47,25 +48,27 @@ export function AddressBook({
   }
 
   return (
-    <section style={{ display: "grid", gap: 10, borderTop: "1px solid #e3e6e0", paddingTop: 14 }}>
-      <h3 style={{ margin: 0, fontSize: 15 }}>Delivery addresses</h3>
+    <section style={{ display: "grid", gap: "var(--space-3)", borderTop: "1px solid var(--color-border)", paddingTop: "var(--space-4)" }}>
+      <h3 style={{ fontSize: "var(--text-small)" }}>Delivery addresses</h3>
       {addresses.map((address) => (
-        <div key={address.id} className="ui-cart-line">
+        <div key={address.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, fontSize: "var(--text-small)" }}>
           <span>{address.addressLine1}, {address.city} {address.pinCode}</span>
-          <button type="button" className="ui-link" onClick={() => void remove(address.id)}>Delete</button>
+          <button type="button" className="oss-icon-btn" aria-label={`Delete address ${address.addressLine1}`} onClick={() => void remove(address.id)}>
+            <Trash2 size={18} aria-hidden="true" />
+          </button>
         </div>
       ))}
-      <form className="ui-form-grid" onSubmit={add}>
-        <label className="ui-field">Full name<input name="fullName" required /></label>
-        <label className="ui-field">Phone<input name="phone" placeholder="+91…" required /></label>
-        <label className="ui-field ui-wide">Address<input name="addressLine1" required /></label>
-        <label className="ui-field">City<input name="city" required /></label>
-        <label className="ui-field">State<input name="state" required /></label>
-        <label className="ui-field">Pincode<input name="pinCode" pattern="[0-9]{6}" required /></label>
-        <div className="ui-wide">
-          <MapPicker value={pin} onChange={setPin} label="Pin your delivery location on the map" height={220} />
+      <form style={{ display: "grid", gap: "var(--space-3)" }} onSubmit={add}>
+        <label className="oss-field">Full name<input className="oss-input" name="fullName" required /></label>
+        <label className="oss-field">Phone<input className="oss-input" name="phone" placeholder="+91…" required /></label>
+        <label className="oss-field">Address<input className="oss-input" name="addressLine1" required /></label>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-3)" }}>
+          <label className="oss-field">City<input className="oss-input" name="city" required /></label>
+          <label className="oss-field">State<input className="oss-input" name="state" required /></label>
         </div>
-        <button type="submit" className="ui-btn ui-wide">Save address</button>
+        <label className="oss-field">Pincode<input className="oss-input" name="pinCode" pattern="[0-9]{6}" required /></label>
+        <MapPicker value={pin} onChange={setPin} label="Pin your delivery location on the map" height={200} />
+        <button type="submit" className="oss-btn oss-btn-outline oss-btn-block">Save address</button>
       </form>
     </section>
   );

@@ -39,14 +39,14 @@ function BusinessWorkspace() {
       .catch((caught) => setError(errorMessage(caught, "Could not load your businesses.")));
   }, []);
 
-  if (error) return <p role="alert" className="ui-alert ui-alert-error">{error}</p>;
-  if (!businesses) return <p role="status" className="ui-muted">Loading your businesses…</p>;
+  if (error) return <p role="alert" className="oss-alert oss-alert-error">{error}</p>;
+  if (!businesses) return <p role="status" className="oss-muted">Loading your businesses…</p>;
   if (!businesses.length) {
     return (
-      <section className="ui-card" style={{ maxWidth: 560, margin: "24px auto" }}>
+      <section className="oss-card" style={{ maxWidth: 560, margin: "24px auto" }}>
         <h2 style={{ marginTop: 0 }}>Start selling on OSS</h2>
-        <p className="ui-muted">Register your business, add products or services, choose delivery pincodes and publish a website. It takes about ten minutes.</p>
-        <a className="ui-btn" href="/register-business">Register your business</a>
+        <p className="oss-muted">Register your business, add products or services, choose delivery pincodes and publish a website. It takes about ten minutes.</p>
+        <a className="oss-btn oss-btn-primary" href="/register-business">Register your business</a>
       </section>
     );
   }
@@ -54,9 +54,9 @@ function BusinessWorkspace() {
   const current = businesses.find((business) => business.id === businessId) ?? businesses[0]!;
 
   return (
-    <div className="ui-app">
-      <aside className="ui-sidebar" aria-label="Business navigation">
-        <div className="ui-sidebar-title">{current.name}</div>
+    <div className="oss-app">
+      <aside className="oss-sidebar" aria-label="Business navigation">
+        <div className="oss-sidebar-title">{current.name}</div>
         {sections.map(({ key, label, icon: Icon }) => (
           <button key={key} type="button" className={section === key ? "active" : ""} onClick={() => setSection(key)} aria-current={section === key ? "page" : undefined}>
             <Icon size={16} aria-hidden="true" /> {label}
@@ -67,14 +67,14 @@ function BusinessWorkspace() {
         </a>
       </aside>
 
-      <main className="ui-main">
-        <div className="ui-page-head">
+      <main className="oss-main">
+        <div className="oss-page-head">
           <div>
             <h1>{sections.find((item) => item.key === section)?.label}</h1>
-            <span className="ui-muted">{current.name}{current.requestedSubdomain ? ` · ${current.requestedSubdomain}.oss.abhitcare.cloud` : ""}</span>
+            <span className="oss-muted">{current.name}{current.requestedSubdomain ? ` · ${current.requestedSubdomain}.oss.abhitcare.cloud` : ""}</span>
           </div>
           {businesses.length > 1 && (
-            <label className="ui-field">
+            <label className="oss-field">
               Business
               <select value={current.id} onChange={(event) => setBusinessId(event.target.value)}>
                 {businesses.map((business) => (
@@ -86,7 +86,7 @@ function BusinessWorkspace() {
         </div>
 
         {current.status !== "active" && (
-          <p className="ui-alert ui-alert-error" style={{ background: "#fffaeb", color: "#93370d", borderColor: "#fedf89" }} role="status">
+          <p className="oss-alert oss-alert-error" style={{ background: "#fffaeb", color: "#93370d", borderColor: "#fedf89" }} role="status">
             Your business is {current.status.replace(/_/g, " ")}. Customers see your products after OSS approves it.
           </p>
         )}
@@ -126,16 +126,16 @@ function Overview({ businessId }: { businessId: string }) {
 
   return (
     <div style={{ display: "grid", gap: 16 }}>
-      {error && <p role="alert" className="ui-alert ui-alert-error">{error}</p>}
-      <div className="ui-kpis">
-        <div className="ui-card ui-kpi"><span>Live products</span><strong>{products ? live : "…"}</strong></div>
-        <div className="ui-card ui-kpi"><span>Total products</span><strong>{products ? products.length : "…"}</strong></div>
-        <div className="ui-card ui-kpi"><span>Open orders</span><strong>{orders ? pending : "…"}</strong></div>
-        <div className="ui-card ui-kpi"><span>Orders all time</span><strong>{orders ? orders.length : "…"}</strong></div>
+      {error && <p role="alert" className="oss-alert oss-alert-error">{error}</p>}
+      <div className="oss-kpis">
+        <div className="oss-card oss-kpi"><span>Live products</span><strong>{products ? live : "…"}</strong></div>
+        <div className="oss-card oss-kpi"><span>Total products</span><strong>{products ? products.length : "…"}</strong></div>
+        <div className="oss-card oss-kpi"><span>Open orders</span><strong>{orders ? pending : "…"}</strong></div>
+        <div className="oss-card oss-kpi"><span>Orders all time</span><strong>{orders ? orders.length : "…"}</strong></div>
       </div>
-      <div className="ui-card">
+      <div className="oss-card">
         <h2 style={{ marginTop: 0, fontSize: 18 }}>Get your store ready</h2>
-        <ol className="ui-muted" style={{ paddingLeft: 18, lineHeight: 1.9 }}>
+        <ol className="oss-muted" style={{ paddingLeft: 18, lineHeight: 1.9 }}>
           <li>Add products with prices and GST in <strong>Products</strong>.</li>
           <li>Choose the pincodes you deliver to in <strong>Delivery areas</strong>.</li>
           <li>Pick a template, add your details and publish in <strong>Website</strong>.</li>

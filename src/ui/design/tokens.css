@@ -1,0 +1,74 @@
+/*
+ * OSS design tokens. Every colour, size and motion value used by components
+ * comes from here. Change a token, not a component.
+ */
+:root {
+  /* Colour: one primary (deep teal-green), one accent for highlights, neutrals, semantics */
+  --color-primary: #0e6b57;
+  --color-primary-hover: #0a5747;
+  --color-primary-tint: #e7f3ef;
+  --color-accent: #e9a23b;
+  --color-accent-tint: #fdf3e1;
+  --color-canvas: #fafaf8;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f2f2ee;
+  --color-text: #1a1a1a;
+  --color-text-muted: #5c615d;
+  --color-border: #e6e5df;
+  --color-focus: #0e6b57;
+  --color-success: #1f7a4d;
+  --color-success-tint: #e6f4ec;
+  --color-warning: #8a5a00;
+  --color-warning-tint: #fdf3e1;
+  --color-error: #b42318;
+  --color-error-tint: #fdeceb;
+  --color-on-primary: #ffffff;
+
+  /* Type: one sans family, a clear scale */
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --text-display: 2.5rem;   /* 40px */
+  --text-h1: 2rem;          /* 32px */
+  --text-h2: 1.5rem;        /* 24px */
+  --text-h3: 1.125rem;      /* 18px */
+  --text-body: 1rem;        /* 16px */
+  --text-small: 0.875rem;   /* 14px */
+  --text-caption: 0.8125rem;/* 13px */
+  --leading-tight: 1.2;
+  --leading-body: 1.6;
+
+  /* Space: 4px base */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --gutter: 24px;
+  --content-max: 1200px;
+  --header-height: 64px;
+  --tab-bar-height: 64px;
+
+  /* Shape and elevation */
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.06);
+  --shadow-md: 0 4px 16px rgba(16, 24, 40, 0.08);
+  --shadow-lift: 0 8px 24px rgba(16, 24, 40, 0.1);
+
+  /* Touch: WCAG 2.5.5 target size */
+  --touch-min: 44px;
+
+  /* Motion: subtle only */
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --duration: 180ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --duration: 0ms; }
+}

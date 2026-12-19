@@ -1,110 +1,128 @@
 import { useEffect, useState } from "react";
-import { Bike, Pill, Shirt, Smartphone, Sparkles, Store, Utensils, ShoppingBasket } from "lucide-react";
-import { rupees } from "../../api/api-client";
-import { AppHeader } from "../../ui/AppHeader";
-import { AppFooter } from "../../ui/AppFooter";
-import { marketplaceApi, type Product } from "../../api/portal-api";
+import { errorMessage } from "../../api/api-client";
+import { getCurrentUser } from "../../api/auth-api";
+import { cartApi, marketplaceApi, type Product } from "../../api/portal-api";
+import { Footer } from "../../ui/Footer";
+import { Header } from "../../ui/Header";
+import { ProductCard, ProductCardSkeleton } from "../../ui/ProductCard";
+import { StateMessage } from "../../ui/StateMessage";
+import { TabBar } from "../../ui/TabBar";
+import { usePincode } from "../../ui/pincode";
+import { BusinessCTA } from "./BusinessCTA";
+import { CategoryGrid } from "./CategoryGrid";
+import { DeliveryPartnerCTA } from "./DeliveryPartnerCTA";
+import { Hero } from "./Hero";
+import { HowItWorks } from "./HowItWorks";
 
-const categories = [
-  { label: "Groceries", icon: ShoppingBasket },
-  { label: "Food", icon: Utensils },
-  { label: "Fashion", icon: Shirt },
-  { label: "Electronics", icon: Smartphone },
-  { label: "Pharmacy", icon: Pill },
-  { label: "Home services", icon: Sparkles },
-];
+type LoadState =
+  | { status: "loading" }
+  | { status: "ready"; products: Product[] }
+  | { status: "error"; message: string };
 
 export function HomePage() {
-  const [products, setProducts] = useState<Product[] | null>(null);
-  const [loadError, setLoadError] = useState(false);
+  const pincode = usePincode();
+  const [state, setState] = useState<LoadState>({ status: "loading" });
+  const [customer, setCustomer] = useState(false);
+  const [addingId, setAddingId] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+  const [cartError, setCartError] = useState("");
 
   useEffect(() => {
-    marketplaceApi.products()
-      .then((result) => setProducts(result.items.slice(0, 8)))
-      .catch(() => setLoadError(true));
+    getCurrentUser()
+      .then(({ user }) => setCustomer(user.roles.some((role) => role.key === "customer")))
+      .catch(() => setCustomer(false));
   }, []);
+
+  useEffect(() => {
+    setState({ status: "loading" });
+    marketplaceApi.products(pincode ?? undefined)
+      .then((result) => setState({ status: "ready", products: result.items.slice(0, 10) }))
+      .catch((caught) => setState({ status: "error", message: errorMessage(caught, "Products could not be loaded.") }));
+  }, [pincode]);
+
+  async function addToCart(product: Product) {
+    setAddingId(product.id);
+    setNotice("");
+    setCartError("");
+    try {
+      await cartApi.add({ businessId: product.business_id, productId: product.id, quantity: 1 });
+      setNotice(`${product.name} added to your cart.`);
+    } catch (caught) {
+      setCartError(errorMessage(caught, "Could not add this item."));
+    } finally {
+      setAddingId(null);
+    }
+  }
 
   return (
     <>
-      <AppHeader />
-      <main className="ui-container">
-        <section className="ui-hero" aria-labelledby="hero-title">
-          <h1 id="hero-title">Everything from your neighbourhood stores, delivered to you</h1>
-          <p>Shop groceries, food, fashion and services from local businesses. Pay cash when your order arrives.</p>
-          <div className="ui-hero-actions">
-            <a className="ui-btn ui-btn-accent" href="/shop">Start shopping</a>
-            <a className="ui-btn ui-btn-ghost" href="/register-business">Sell on OSS</a>
-          </div>
-        </section>
+      <Header />
+      <main className="oss-page">
+        <div className="oss-container" style={{ paddingTop: "var(--space-6)" }}>
+          <Hero />
 
-        <h2 className="ui-section-title" style={{ marginTop: 28 }}>Shop by category</h2>
-        <nav className="ui-categories" aria-label="Categories">
-          {categories.map(({ label, icon: Icon }) => (
-            <a key={label} className="ui-category" href={`/shop?q=${encodeURIComponent(label)}`}>
-              <Icon size={24} aria-hidden="true" />
-              {label}
-            </a>
-          ))}
-        </nav>
-
-        <section aria-labelledby="popular-title" style={{ marginTop: 32 }}>
-          <div className="ui-page-head">
-            <h2 id="popular-title" className="ui-section-title">Available now</h2>
-            <a className="ui-link" href="/shop">See all products</a>
-          </div>
-          {loadError && <p className="ui-alert ui-alert-error" role="alert">Products could not be loaded. Try again in a moment.</p>}
-          {products && !products.length && !loadError && (
-            <div className="ui-card ui-empty">No products are listed yet. Stores appear here once OSS approves them.</div>
-          )}
-          <div className="ui-grid ui-grid-products">
-            {products?.map((product) => (
-              <a key={product.id} className="ui-product" href={`/shop?q=${encodeURIComponent(product.name)}`}>
-                <div className="ui-product-media" aria-hidden="true">{product.name.slice(0, 1).toUpperCase()}</div>
-                <h3>{product.name}</h3>
-                <span className="ui-store">{product.business_name ?? "Local store"}</span>
-                <span className="ui-price">
-                  {rupees(product.sale_price_minor ?? product.regular_price_minor)}
-                  {product.sale_price_minor && <s>{rupees(product.regular_price_minor)}</s>}
-                </span>
-              </a>
-            ))}
-          </div>
-        </section>
-
-        <section aria-labelledby="how-title" style={{ marginTop: 40 }}>
-          <h2 id="how-title" className="ui-section-title">How it works</h2>
-          <div className="ui-grid ui-grid-3 ui-steps">
-            <div className="ui-card ui-step">
-              <h3>Choose a store</h3>
-              <p className="ui-muted">Browse products from stores that deliver to your pincode.</p>
+          <section className="oss-section" aria-labelledby="available-title" style={{ paddingBottom: 0 }}>
+            <div className="oss-section-head">
+              <div>
+                <h2 id="available-title">Available now</h2>
+                <p>{pincode ? `Stores delivering to ${pincode}.` : "Set your pincode to see stores that deliver to you."}</p>
+              </div>
+              <a className="oss-link" href="/shop">See all</a>
             </div>
-            <div className="ui-card ui-step">
-              <h3>Check out</h3>
-              <p className="ui-muted">Confirm your address on the map. Pay cash on delivery.</p>
-            </div>
-            <div className="ui-card ui-step">
-              <h3>Get it delivered</h3>
-              <p className="ui-muted">A delivery partner picks up from the store and brings it to you.</p>
-            </div>
-          </div>
-        </section>
 
-        <section className="ui-band" aria-label="Join OSS">
-          <div className="ui-card">
-            <Store size={22} color="#2f664c" aria-hidden="true" />
-            <h2>For businesses</h2>
-            <p className="ui-muted">Register, list products or services, set delivery pincodes and publish your website. Pay the ₹999 plan in cash at OSS.</p>
-            <a className="ui-btn" href="/register-business">Register your business</a>
+            {state.status === "loading" && (
+              <div className="oss-products" aria-busy="true" aria-label="Loading products">
+                {Array.from({ length: 5 }, (_, index) => <ProductCardSkeleton key={index} />)}
+              </div>
+            )}
+
+            {state.status === "error" && (
+              <StateMessage
+                kind="error"
+                title="Products could not be loaded"
+                action={<button type="button" className="oss-btn oss-btn-outline" onClick={() => window.location.reload()}>Try again</button>}
+              >
+                {state.message}
+              </StateMessage>
+            )}
+
+            {state.status === "ready" && state.products.length === 0 && (
+              <StateMessage
+                kind="empty"
+                title={pincode ? `No stores deliver to ${pincode} yet` : "No products listed yet"}
+              >
+                Try another pincode, or check back soon as stores join OSS.
+              </StateMessage>
+            )}
+
+            {cartError && <p className="oss-alert oss-alert-error" role="alert" style={{ marginTop: "var(--space-4)" }}>{cartError}</p>}
+            {notice && <p className="oss-alert oss-alert-success" role="status" style={{ marginTop: "var(--space-4)" }}>{notice}</p>}
+
+            {state.status === "ready" && state.products.length > 0 && (
+              <div className="oss-products" style={{ marginTop: "var(--space-4)" }}>
+                {state.products.map((product) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    signedIn={customer}
+                    adding={addingId === product.id}
+                    onAdd={() => void addToCart(product)}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+
+          <div style={{ marginTop: "var(--space-10)" }}>
+            <CategoryGrid />
           </div>
-          <div className="ui-card">
-            <Bike size={22} color="#2f664c" aria-hidden="true" />
-            <h2>For delivery partners</h2>
-            <p className="ui-muted">Go online, claim routes near you and track each delivery stop. OSS verifies your profile first.</p>
-            <a className="ui-btn ui-btn-ghost" href="/login">Sign in to deliver</a>
-          </div>
-        </section>
+          <HowItWorks />
+          <BusinessCTA />
+          <DeliveryPartnerCTA />
+        </div>
       </main>
-      <AppFooter />
+      <Footer />
+      <TabBar />
     </>
   );
 }

@@ -65,14 +65,14 @@ function DeliveryWorkspace() {
     void probe();
   }, []);
 
-  if (error) return <p role="alert" className="ui-alert ui-alert-error">{error}</p>;
-  if (state === "loading") return <p role="status" className="ui-muted">Loading…</p>;
+  if (error) return <p role="alert" className="oss-alert oss-alert-error">{error}</p>;
+  if (state === "loading") return <p role="status" className="oss-muted">Loading…</p>;
   if (state === "needs-profile") return <ProfileForm onSaved={() => void probe()} />;
   if (state === "pending") {
     return (
-      <section className="ui-card" style={{ maxWidth: 560, margin: "24px auto" }}>
+      <section className="oss-card" style={{ maxWidth: 560, margin: "24px auto" }}>
         <h2 style={{ marginTop: 0 }}>Verification in progress</h2>
-        <p className="ui-muted">OSS is reviewing your delivery profile. You can go online and claim routes once it is approved.</p>
+        <p className="oss-muted">OSS is reviewing your delivery profile. You can go online and claim routes once it is approved.</p>
       </section>
     );
   }
@@ -103,24 +103,24 @@ function ProfileForm({ onSaved }: { onSaved: () => void }) {
   }
 
   return (
-    <section className="ui-card" style={{ maxWidth: 680, margin: "24px auto", display: "grid", gap: 14 }}>
+    <section className="oss-card" style={{ maxWidth: 680, margin: "24px auto", display: "grid", gap: 14 }}>
       <h2 style={{ margin: 0 }}>Become a delivery partner</h2>
-      <p className="ui-muted" style={{ margin: 0 }}>OSS reviews every profile before you can go online. Add your details once.</p>
-      {error && <p role="alert" className="ui-alert ui-alert-error">{error}</p>}
-      <form className="ui-form-grid" onSubmit={save}>
-        <label className="ui-field">Full name<input name="fullName" required /></label>
-        <label className="ui-field">Phone<input name="phone" placeholder="+91…" /></label>
-        <label className="ui-field ui-wide">Home address<input name="address" /></label>
-        <label className="ui-field">Vehicle<select name="vehicleType" defaultValue="bike">
+      <p className="oss-muted" style={{ margin: 0 }}>OSS reviews every profile before you can go online. Add your details once.</p>
+      {error && <p role="alert" className="oss-alert oss-alert-error">{error}</p>}
+      <form className="oss-form-grid" onSubmit={save}>
+        <label className="oss-field">Full name<input name="fullName" required /></label>
+        <label className="oss-field">Phone<input name="phone" placeholder="+91…" /></label>
+        <label className="oss-field oss-wide">Home address<input name="address" /></label>
+        <label className="oss-field">Vehicle<select name="vehicleType" defaultValue="bike">
           <option value="bike">Bike</option>
           <option value="scooter">Scooter</option>
           <option value="cycle">Cycle</option>
           <option value="van">Van</option>
         </select></label>
-        <label className="ui-field">Vehicle registration<input name="vehicleRegistration" /></label>
-        <label className="ui-field">Driving licence number<input name="licenceNumber" /></label>
-        <label className="ui-field">Emergency contact<input name="emergencyContact" /></label>
-        <button type="submit" className="ui-btn">Submit for review</button>
+        <label className="oss-field">Vehicle registration<input name="vehicleRegistration" /></label>
+        <label className="oss-field">Driving licence number<input name="licenceNumber" /></label>
+        <label className="oss-field">Emergency contact<input name="emergencyContact" /></label>
+        <button type="submit" className="oss-btn oss-btn-primary">Submit for review</button>
       </form>
     </section>
   );
@@ -185,18 +185,18 @@ function Captain({ initialAvailability, name }: { initialAvailability: Availabil
   const busy = mine.length > 0;
 
   return (
-    <div className="ui-captain">
-      {error && <p role="alert" className="ui-alert ui-alert-error">{error}</p>}
-      {notice && <p role="status" className="ui-alert ui-alert-ok">{notice}</p>}
+    <div className="oss-captain">
+      {error && <p role="alert" className="oss-alert oss-alert-error">{error}</p>}
+      {notice && <p role="status" className="oss-alert oss-alert-success">{notice}</p>}
 
-      <section className={`ui-online ${availability === "online" ? "on" : ""}`} aria-label="Your status">
+      <section className={`oss-online ${availability === "online" ? "on" : ""}`} aria-label="Your status">
         <div>
           <h2>{availability === "online" ? "You're online" : "You're offline"}</h2>
           <p>{name ? `Hi ${name.split(" ")[0]}. ` : ""}{availability === "online" ? "Open routes near you are visible." : "Go online to see open routes."}</p>
         </div>
         <button
           type="button"
-          className={`ui-switch ${availability === "online" ? "on" : ""}`}
+          className={`oss-switch ${availability === "online" ? "on" : ""}`}
           role="switch"
           aria-checked={availability === "online"}
           aria-label="Go online"
@@ -208,10 +208,10 @@ function Captain({ initialAvailability, name }: { initialAvailability: Availabil
       {activeStop && <LiveLocation assignmentId={activeStop.id} />}
 
       {mine.map((route) => (
-        <section key={route.id} className="ui-card">
-          <div className="ui-page-head" style={{ marginBottom: 6 }}>
+        <section key={route.id} className="oss-card">
+          <div className="oss-page-head" style={{ marginBottom: 6 }}>
             <h2 style={{ margin: 0, fontSize: 18 }}>Current trip · {route.businessName}</h2>
-            <span className="ui-pill">Pincode {route.pinCode}</span>
+            <span className="oss-pill">Pincode {route.pinCode}</span>
           </div>
           {route.stops.map((stop, index) => (
             <StopStep
@@ -225,17 +225,17 @@ function Captain({ initialAvailability, name }: { initialAvailability: Availabil
         </section>
       ))}
 
-      <section className="ui-card">
+      <section className="oss-card">
         <h2 style={{ marginTop: 0, fontSize: 18 }}>Open routes</h2>
-        {!routes.length && <div className="ui-empty">No open routes right now. Orders group into routes by store and pincode as customers check out.</div>}
+        {!routes.length && <div className="oss-empty">No open routes right now. Orders group into routes by store and pincode as customers check out.</div>}
         {routes.map((route) => (
-          <div key={route.id} className="ui-cart-line" style={{ alignItems: "center" }}>
+          <div key={route.id} className="oss-row" style={{ alignItems: "center" }}>
             <span>
               <strong>{route.businessName}</strong>
-              <span className="ui-muted"> · pincode {route.pinCode} · {route.stopCount} stop{route.stopCount === 1 ? "" : "s"}</span>
+              <span className="oss-muted"> · pincode {route.pinCode} · {route.stopCount} stop{route.stopCount === 1 ? "" : "s"}</span>
             </span>
             <span><strong>Collect {rupees(route.codTotalMinor)}</strong></span>
-            <button type="button" className="ui-btn" disabled={availability === "offline" || busy} onClick={() => void claim(route.id)}>
+            <button type="button" className="oss-btn oss-btn-primary" disabled={availability === "offline" || busy} onClick={() => void claim(route.id)}>
               Accept route
             </button>
           </div>
@@ -259,18 +259,18 @@ function StopStep({
   const next = nextStatus[stop.status];
   const done = stop.status === "delivered";
   return (
-    <div className="ui-trip-step">
-      <span className={`ui-trip-dot ${done ? "done" : isCurrent ? "current" : ""}`} aria-hidden="true" />
+    <div className="oss-trip-step">
+      <span className={`oss-trip-dot ${done ? "done" : isCurrent ? "current" : ""}`} aria-hidden="true" />
       <div style={{ flex: 1 }}>
         <strong>Stop {index + 1}: {stop.deliveryAddress}</strong>
-        <div className="ui-muted" style={{ fontSize: 13 }}>
+        <div className="oss-muted" style={{ fontSize: 13 }}>
           {stepLabel[stop.status] ?? stop.status} · Collect {rupees(stop.codAmountMinor)} cash
         </div>
         {isCurrent && (
-          <div className="ui-actions" style={{ justifyContent: "flex-start", marginTop: 8 }}>
-            {next && <button type="button" className="ui-btn" onClick={() => onAdvance(next)}>{stepLabel[next]}</button>}
+          <div className="oss-actions" style={{ justifyContent: "flex-start", marginTop: 8 }}>
+            {next && <button type="button" className="oss-btn oss-btn-primary" onClick={() => onAdvance(next)}>{stepLabel[next]}</button>}
             {!finished.has(stop.status) && (
-              <button type="button" className="ui-btn ui-btn-danger" onClick={() => onAdvance("failed")}>Could not deliver</button>
+              <button type="button" className="oss-btn oss-btn-outline" onClick={() => onAdvance("failed")}>Could not deliver</button>
             )}
           </div>
         )}
@@ -308,8 +308,8 @@ function LiveLocation({ assignmentId }: { assignmentId: string }) {
   }, [assignmentId]);
 
   return (
-    <div className="ui-card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-      <span className={`ui-live ${status === "live" ? "" : "off"}`}>
+    <div className="oss-card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+      <span className={`oss-live ${status === "live" ? "" : "off"}`}>
         {status === "live" ? "Sharing live location with this trip" : status === "starting" ? "Waiting for GPS…" : "Location unavailable — allow location access for OSS"}
       </span>
     </div>

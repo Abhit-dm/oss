@@ -1,29 +1,38 @@
 import { useEffect, useMemo, useState } from "react";
-import { ShoppingCart } from "lucide-react";
 import { errorMessage, rupees } from "../../api/api-client";
 import { getCurrentUser, type AuthUser } from "../../api/auth-api";
-import { AppHeader } from "../../ui/AppHeader";
-import { AppFooter } from "../../ui/AppFooter";
 import { addressApi, cartApi, marketplaceApi, orderApi, type Address, type Cart, type OrderSummary, type Product } from "../../api/portal-api";
+import { Footer } from "../../ui/Footer";
+import { Header } from "../../ui/Header";
+import { ProductCard, ProductCardSkeleton } from "../../ui/ProductCard";
+import { StateMessage } from "../../ui/StateMessage";
+import { TabBar } from "../../ui/TabBar";
+import { usePincode } from "../../ui/pincode";
 import { AddressBook } from "./AddressBook";
 
 type Store = { id: string; name: string };
 
 export function ShopPage() {
   const initialQuery = new URLSearchParams(window.location.search).get("q") ?? "";
+  const pincode = usePincode();
   const [query, setQuery] = useState(initialQuery);
   const [products, setProducts] = useState<Product[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [storeId, setStoreId] = useState("");
   const [user, setUser] = useState<AuthUser | null | undefined>(undefined);
+  const [addingId, setAddingId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
-    marketplaceApi.products()
+    setLoaded(false);
+    marketplaceApi.products(pincode ?? undefined)
       .then((result) => setProducts(result.items))
       .catch((caught) => setError(errorMessage(caught, "Could not load products.")))
       .finally(() => setLoaded(true));
+  }, [pincode]);
+
+  useEffect(() => {
     getCurrentUser()
       .then(({ user: current }) => setUser(current.roles.some((role) => role.key === "customer") ? current : null))
       .catch(() => setUser(null));
@@ -44,112 +53,92 @@ export function ShopPage() {
     return [product.name, product.description ?? "", product.business_name ?? ""].some((text) => text.toLowerCase().includes(term));
   });
 
-  return (
-    <>
-      <AppHeader initialQuery={initialQuery} />
-      <main className="ui-container">
-        <div className="ui-page-head">
-          <h1>{query.trim() ? `Results for “${query.trim()}”` : "All products"}</h1>
-          <form onSubmit={(event) => { event.preventDefault(); window.history.replaceState(null, "", query.trim() ? `/shop?q=${encodeURIComponent(query.trim())}` : "/shop"); }}>
-            <input
-              className="ui-field-inline"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Filter products"
-              aria-label="Filter products"
-              style={{ padding: "9px 12px", border: "1px solid #cfd4cb", borderRadius: 8, font: "inherit", minWidth: 240 }}
-            />
-          </form>
-        </div>
-
-        {error && <p className="ui-alert ui-alert-error" role="alert">{error}</p>}
-        {notice && <p className="ui-alert ui-alert-ok" role="status">{notice}</p>}
-
-        <div className="ui-chips" style={{ marginBottom: 16 }} aria-label="Stores">
-          <button type="button" className={`ui-chip ${storeId === "" ? "selected" : ""}`} onClick={() => setStoreId("")}>All stores</button>
-          {stores.map((store) => (
-            <button key={store.id} type="button" className={`ui-chip ${storeId === store.id ? "selected" : ""}`} onClick={() => setStoreId(store.id)}>
-              {store.name}
-            </button>
-          ))}
-        </div>
-
-        <div className="ui-shop">
-          <section aria-label="Products">
-            {loaded && !visible.length && (
-              <div className="ui-card ui-empty">
-                {products.length ? "No products match this search. Try another word or store." : "No products are listed yet."}
-              </div>
-            )}
-            <div className="ui-grid ui-grid-products">
-              {visible.map((product) => (
-                <ProductCard
-                  key={product.id}
-                  product={product}
-                  canBuy={user !== null && user !== undefined}
-                  onAdded={(message) => { setError(""); setNotice(message); }}
-                  onError={(message) => { setNotice(""); setError(message); }}
-                />
-              ))}
-            </div>
-          </section>
-
-          <CartPanel
-            signedIn={Boolean(user)}
-            stores={stores}
-            onError={setError}
-            onNotice={setNotice}
-          />
-        </div>
-      </main>
-      <AppFooter />
-    </>
-  );
-}
-
-function ProductCard({
-  product,
-  canBuy,
-  onAdded,
-  onError,
-}: {
-  product: Product;
-  canBuy: boolean;
-  onAdded: (message: string) => void;
-  onError: (message: string) => void;
-}) {
-  const [busy, setBusy] = useState(false);
-
-  async function add() {
-    setBusy(true);
+  async function addToCart(product: Product) {
+    setAddingId(product.id);
+    setError("");
+    setNotice("");
     try {
       await cartApi.add({ businessId: product.business_id, productId: product.id, quantity: 1 });
-      onAdded(`${product.name} added to your cart.`);
+      setNotice(`${product.name} added to your cart.`);
     } catch (caught) {
-      onError(errorMessage(caught, "Could not add this item."));
+      setError(errorMessage(caught, "Could not add this item."));
     } finally {
-      setBusy(false);
+      setAddingId(null);
     }
   }
 
   return (
-    <article className="ui-product">
-      <div className="ui-product-media" aria-hidden="true">{product.name.slice(0, 1).toUpperCase()}</div>
-      <h3>{product.name}</h3>
-      <span className="ui-store">Sold by {product.business_name ?? "local store"}</span>
-      <span className="ui-price">
-        {rupees(product.sale_price_minor ?? product.regular_price_minor)}
-        {product.sale_price_minor && <s>{rupees(product.regular_price_minor)}</s>}
-      </span>
-      {product.description && <p className="ui-muted" style={{ margin: 0, fontSize: 13 }}>{product.description}</p>}
-      {canBuy ? (
-        <button type="button" className="ui-btn" disabled={busy} onClick={() => void add()}>
-          <ShoppingCart size={16} aria-hidden="true" /> Add to cart
-        </button>
-      ) : (
-        <a className="ui-btn ui-btn-ghost" href="/login">Sign in to buy</a>
-      )}
-    </article>
+    <>
+      <Header initialQuery={initialQuery} />
+      <main className="oss-page">
+        <div className="oss-container">
+          <div className="oss-page-head">
+            <div>
+              <h1>{query.trim() ? `Results for “${query.trim()}”` : "All products"}</h1>
+              <p className="oss-muted" style={{ marginTop: 4, fontSize: "var(--text-small)" }}>
+                {pincode ? `Showing stores that deliver to ${pincode}.` : "Set your pincode in the header to see stores that deliver to you."}
+              </p>
+            </div>
+            <label className="oss-search" style={{ minWidth: 260 }}>
+              <span className="oss-sr-only">Filter products</span>
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Filter products"
+                style={{ padding: "0 var(--space-4)", border: 0, background: "transparent", font: "inherit", minHeight: "var(--touch-min)" }}
+              />
+            </label>
+          </div>
+
+          {error && <p className="oss-alert oss-alert-error" role="alert" style={{ marginBottom: "var(--space-4)" }}>{error}</p>}
+          {notice && <p className="oss-alert oss-alert-success" role="status" style={{ marginBottom: "var(--space-4)" }}>{notice}</p>}
+
+          <div className="oss-chips-row" role="group" aria-label="Filter by store" style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)", marginBottom: "var(--space-5)" }}>
+            <button type="button" className="oss-chip" aria-pressed={storeId === ""} onClick={() => setStoreId("")}>All stores</button>
+            {stores.map((store) => (
+              <button key={store.id} type="button" className="oss-chip" aria-pressed={storeId === store.id} onClick={() => setStoreId(store.id)}>
+                {store.name}
+              </button>
+            ))}
+          </div>
+
+          <div className="oss-shop">
+            <section aria-label="Products">
+              {!loaded && (
+                <div className="oss-products" aria-busy="true" aria-label="Loading products">
+                  {Array.from({ length: 6 }, (_, index) => <ProductCardSkeleton key={index} />)}
+                </div>
+              )}
+              {loaded && !visible.length && (
+                <StateMessage
+                  kind="empty"
+                  title={products.length ? "No products match" : pincode ? `No stores deliver to ${pincode} yet` : "No products listed yet"}
+                >
+                  {products.length ? "Try another word or store." : "Try another pincode, or check back soon."}
+                </StateMessage>
+              )}
+              {loaded && visible.length > 0 && (
+                <div className="oss-products">
+                  {visible.map((product) => (
+                    <ProductCard
+                      key={product.id}
+                      product={product}
+                      signedIn={user !== null && user !== undefined}
+                      adding={addingId === product.id}
+                      onAdd={() => void addToCart(product)}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <CartPanel stores={stores} signedIn={Boolean(user)} onError={setError} onNotice={setNotice} />
+          </div>
+        </div>
+      </main>
+      <Footer />
+      <TabBar />
+    </>
   );
 }
 
@@ -169,6 +158,7 @@ function CartPanel({
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [addressId, setAddressId] = useState("");
   const [orders, setOrders] = useState<OrderSummary[]>([]);
+  const [placing, setPlacing] = useState(false);
 
   async function refreshCart(nextBusinessId: string) {
     if (!nextBusinessId) return setCart(null);
@@ -190,6 +180,7 @@ function CartPanel({
   }, [signedIn]);
 
   async function placeOrder() {
+    setPlacing(true);
     try {
       const order = await orderApi.checkout({ businessId, addressId, paymentMethod: "cod" });
       onNotice(`Order ${order.orderNumber} placed. Pay cash when it arrives.`);
@@ -197,25 +188,28 @@ function CartPanel({
       setOrders((await orderApi.list()).items);
     } catch (caught) {
       onError(errorMessage(caught, "Checkout failed."));
+    } finally {
+      setPlacing(false);
     }
   }
 
   if (!signedIn) {
     return (
-      <aside className="ui-card ui-cart" aria-label="Cart">
-        <h2 style={{ margin: 0, fontSize: 18 }}>Your cart</h2>
-        <p className="ui-muted">Sign in to add products and check out with cash on delivery.</p>
-        <a className="ui-btn" href="/login">Sign in</a>
+      <aside className="oss-cart" id="cart" aria-label="Cart">
+        <h2 style={{ fontSize: "var(--text-h3)" }}>Your cart</h2>
+        <p className="oss-muted" style={{ fontSize: "var(--text-small)" }}>Sign in to add products and check out with cash on delivery.</p>
+        <a className="oss-btn oss-btn-primary oss-btn-block" href="/login">Sign in</a>
       </aside>
     );
   }
 
   return (
-    <aside className="ui-card ui-cart" aria-label="Cart and checkout">
-      <h2 style={{ margin: 0, fontSize: 18 }}>Your cart</h2>
-      <label className="ui-field">
+    <aside className="oss-cart" id="cart" aria-label="Cart and checkout">
+      <h2 style={{ fontSize: "var(--text-h3)" }}>Your cart</h2>
+      <label className="oss-field">
         Store
         <select
+          className="oss-input"
           value={businessId}
           onChange={(event) => {
             setBusinessId(event.target.value);
@@ -228,19 +222,22 @@ function CartPanel({
           ))}
         </select>
       </label>
-      {!cart?.items.length && <p className="ui-muted">Your cart is empty for this store.</p>}
+
+      {businessId && !cart?.items.length && <p className="oss-muted" style={{ fontSize: "var(--text-small)" }}>This cart is empty.</p>}
       {cart?.items.map((item) => (
-        <div key={item.productId} className="ui-cart-line">
+        <div key={item.productId} style={{ display: "flex", justifyContent: "space-between", fontSize: "var(--text-small)" }}>
           <span>{item.name} × {item.quantity}</span>
           <strong>{rupees(item.lineTotalMinor)}</strong>
         </div>
       ))}
       {cart && cart.items.length > 0 && (
         <>
-          <div className="ui-total"><span>Total</span><span>{rupees(cart.totalMinor)}</span></div>
-          <label className="ui-field">
+          <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 800, fontSize: "var(--text-h3)" }}>
+            <span>Total</span><span>{rupees(cart.totalMinor)}</span>
+          </div>
+          <label className="oss-field">
             Deliver to
-            <select value={addressId} onChange={(event) => setAddressId(event.target.value)}>
+            <select className="oss-input" value={addressId} onChange={(event) => setAddressId(event.target.value)}>
               {addresses.map((address) => (
                 <option key={address.id} value={address.id}>
                   {address.fullName}, {address.addressLine1}, {address.pinCode}
@@ -248,19 +245,23 @@ function CartPanel({
               ))}
             </select>
           </label>
-          <button type="button" className="ui-btn ui-btn-accent" disabled={!addressId} onClick={() => void placeOrder()}>
-            Place order · Cash on delivery
+          <button type="button" className="oss-btn oss-btn-primary oss-btn-block" disabled={!addressId || placing} onClick={() => void placeOrder()}>
+            {placing ? "Placing order…" : "Place order · Cash on delivery"}
           </button>
         </>
       )}
-      <h3 style={{ margin: "10px 0 0", fontSize: 15 }}>Your orders</h3>
-      {!orders.length && <p className="ui-muted">No orders yet.</p>}
-      {orders.slice(0, 5).map((order) => (
-        <div key={order.id} className="ui-cart-line">
-          <span>{order.order_number} · {order.status}</span>
-          <strong>{rupees(order.payable_minor)}</strong>
-        </div>
-      ))}
+
+      <div id="orders" style={{ display: "grid", gap: "var(--space-2)" }}>
+        <h3 style={{ fontSize: "var(--text-small)" }}>Your orders</h3>
+        {!orders.length && <p className="oss-muted" style={{ fontSize: "var(--text-small)" }}>No orders yet.</p>}
+        {orders.slice(0, 5).map((order) => (
+          <div key={order.id} style={{ display: "flex", justifyContent: "space-between", fontSize: "var(--text-small)" }}>
+            <span>{order.order_number} · {order.status}</span>
+            <strong>{rupees(order.payable_minor)}</strong>
+          </div>
+        ))}
+      </div>
+
       <AddressBook addresses={addresses} onChange={setAddresses} onError={onError} />
     </aside>
   );
