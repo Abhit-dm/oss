@@ -17,7 +17,8 @@ export function AddressBook({
 
   async function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     try {
       await addressApi.create({
         fullName: String(form.get("fullName")),
@@ -30,7 +31,7 @@ export function AddressBook({
         latitude: pin?.latitude ?? null,
         longitude: pin?.longitude ?? null,
       });
-      event.currentTarget.reset();
+      formElement.reset();
       setPin(null);
       onChange(await addressApi.list());
     } catch (caught) {

@@ -41,7 +41,8 @@ export function ProductsPanel({ businessId }: { businessId: string }) {
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     setError("");
     setNotice("");
     try {
@@ -53,7 +54,7 @@ export function ProductsPanel({ businessId }: { businessId: string }) {
         taxPercent: Number(form.get("tax") || 0),
         status: String(form.get("publish")) === "on" ? "active" : "draft",
       });
-      event.currentTarget.reset();
+      formElement.reset();
       setNotice("Product added.");
       await refresh();
     } catch (caught) {
