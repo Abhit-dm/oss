@@ -11,6 +11,17 @@ import type { AuthRepository, PublicUser } from "./auth-types.js";
 import { EMPLOYEE_GRANTABLE_PERMISSIONS } from "./auth-types.js";
 import { AuthError, AuthService, hasPermission } from "./auth-service.js";
 import { AppError } from "./errors.js";
+import { registerBusinessRoutes } from "./business-routes.js";
+import { registerSiteRoutes } from "./site-routes.js";
+import { registerCustomerRoutes } from "./customer-routes.js";
+import {
+  addOrderToRoute,
+  assertPinCodeServiceable,
+  completeRouteIfDone,
+  isTerminalAssignmentStatus,
+  registerDeliveryRoutingRoutes,
+  releaseAgentIfIdle,
+} from "./delivery-routing.js";
 import {
   BusinessError,
   createBusinessDraft,
@@ -28,6 +39,7 @@ const startOtpSchema = z.object({
   registration: z.object({
     fullName: z.string().min(1).max(160),
     email: z.string().email().max(254).nullable().optional(),
+    accountType: z.enum(["customer", "business_owner", "delivery_boy"]).optional(),
   }).optional(),
 }).strict().superRefine((value, context) => {
   if (value.purpose === "register" && !value.registration) {
@@ -37,6 +49,11 @@ const startOtpSchema = z.object({
     context.addIssue({ code: "custom", path: ["registration"], message: "Registration details are not accepted for login." });
   }
 });
+
+const passwordLoginSchema = z.object({
+  phone: z.string().min(8).max(20),
+  password: z.string().min(1).max(128),
+}).strict();
 
 const verifyOtpSchema = z.object({
   challengeId: z.string().uuid(),
@@ -280,7 +297,11 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
         phone: body.phone,
         purpose: body.purpose,
         registration: body.registration
-          ? { fullName: body.registration.fullName, email: body.registration.email ?? null }
+          ? {
+              fullName: body.registration.fullName,
+              email: body.registration.email ?? null,
+              accountType: body.registration.accountType ?? "customer",
+            }
           : undefined,
         remoteAddress: remoteAddress(request),
       });
@@ -296,6 +317,32 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
       const session = await auth.verifyOtp({
         challengeId: body.challengeId,
         code: body.code,
+        remoteAddress: remoteAddress(request),
+      });
+      setSessionCookies(response, config, session);
+      response.json({
+        data: {
+          user: session.user,
+          accessExpiresAt: session.accessExpiresAt.toISOString(),
+          redirectPath: redirectPath(session.user),
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Tells the web app which sign-in methods this deployment offers, so it never shows a button that cannot work.
+  app.get("/api/v1/auth/methods", (_request, response) => {
+    response.json({ data: { password: true, codeSignIn: config.otpProvider === "development" } });
+  });
+
+  app.post("/api/v1/auth/password/login", async (request, response, next) => {
+    try {
+      const body = passwordLoginSchema.parse(request.body);
+      const session = await auth.loginWithPassword({
+        phone: body.phone,
+        password: body.password,
         remoteAddress: remoteAddress(request),
       });
       setSessionCookies(response, config, session);
@@ -506,6 +553,14 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
     return database;
   }
 
+  if (database) {
+    const authenticate = (request: Request) => authenticatedUser(request, auth, config);
+    registerDeliveryRoutingRoutes(app, { database, authenticate });
+    registerCustomerRoutes(app, { database, authenticate });
+    registerBusinessRoutes(app, { database, authenticate });
+    registerSiteRoutes(app, { database, authenticate });
+  }
+
   function requireBusinessOwner(user: PublicUser): void {
     if (!user.roles.some((role) => role.key === "business_owner" || role.key === "super_admin")) {
       throw new AuthError("ACCESS_DENIED", 403, "A business owner account is required.");
@@ -618,9 +673,9 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
       const plan = await db.query("SELECT id FROM subscription_plans WHERE id=$1 AND status='active'", [body.planId]);
       if (!plan.rowCount) throw new BusinessError("NOT_FOUND", 404, "Subscription plan not found.");
       await db.transaction(async (executor) => {
-        await executor.query("UPDATE businesses SET status='pending_payment', updated_at=now() WHERE id=$1", [request.params.businessId]);
+        await executor.query("UPDATE businesses SET status='pending_admin_approval', updated_at=now() WHERE id=$1", [request.params.businessId]);
         await executor.query(
-          "INSERT INTO business_status_history (business_id,from_status,to_status,changed_by) VALUES ($1,'draft','pending_payment',$2)",
+          "INSERT INTO business_status_history (business_id,from_status,to_status,changed_by) VALUES ($1,'draft','pending_admin_approval',$2)",
           [request.params.businessId, user.id],
         );
         if (owned.rows[0]!.requested_subdomain) {
@@ -634,21 +689,52 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
           [request.params.businessId, body.planId],
         );
       });
-      response.json({ data: { status: "pending_payment" } });
+      response.json({ data: { status: "pending_admin_approval", paymentMethod: "cash", amountMinor: 99900, note: "Pay the subscription fee in cash at the OSS office. Approval follows once the cash receipt is recorded." } });
     } catch (error) {
       next(error);
     }
   });
 
-  app.post("/api/v1/business/registrations/:businessId/payment/initiate", async (request, response, next) => {
+  // Cash is the only subscription payment method. An OSS employee or Super Admin records the receipt here,
+  // which activates the subscription and unlocks business approval. The amount must match the plan price.
+  app.post("/api/v1/admin/businesses/:businessId/cash-payment", async (request, response, next) => {
     try {
       const user = await authenticatedUser(request, auth, config);
-      requireBusinessOwner(user);
-      response.status(503).json({
-        type: "about:blank", title: "Payment gateway pending configuration", status: 503,
-        code: "PAYMENT_GATEWAY_NOT_CONFIGURED",
-        detail: "No approved payment gateway is configured. No payment or activation occurred.", traceId: requestContext(request).traceId,
+      if (!user.roles.some((role) => role.key === "super_admin" || role.key === "oss_employee")) {
+        throw new AuthError("ACCESS_DENIED", 403, "Super Admin or OSS employee access is required.");
+      }
+      const body = z.object({
+        amountMinor: z.number().int().positive(),
+        receiptReference: z.string().trim().min(1).max(120),
+      }).strict().parse(request.body);
+      const db = businessDatabase();
+      const pending = await db.query<{ subscription_id: string; amount_minor: string; status: string }>(
+        `SELECT s.id AS subscription_id, p.amount_minor, s.status
+         FROM subscriptions s JOIN subscription_plans p ON p.id = s.plan_id
+         WHERE s.business_id = $1::uuid ORDER BY s.created_at DESC LIMIT 1`,
+        [request.params.businessId],
+      );
+      if (!pending.rowCount) throw new BusinessError("NOT_FOUND", 404, "No subscription is waiting for payment for this business.");
+      const subscription = pending.rows[0]!;
+      if (Number(subscription.amount_minor) !== body.amountMinor) {
+        throw new BusinessError("AMOUNT_MISMATCH", 422, "The cash amount must equal the subscription plan price.");
+      }
+      const idempotencyKey = `cash:${request.params.businessId}:${body.receiptReference}`;
+      await db.transaction(async (executor) => {
+        const duplicate = await executor.query("SELECT 1 FROM subscription_transactions WHERE idempotency_key = $1", [idempotencyKey]);
+        if (duplicate.rowCount) throw new BusinessError("DUPLICATE_PAYMENT", 409, "This cash receipt is already recorded.");
+        await executor.query(
+          `INSERT INTO subscription_transactions (subscription_id, provider, idempotency_key, amount_minor, currency, status, raw_status)
+           VALUES ($1::uuid, 'cash', $2, $3::bigint, 'INR', 'successful', $4)`,
+          [subscription.subscription_id, idempotencyKey, body.amountMinor, `received_by:${user.id}`],
+        );
+        await executor.query("UPDATE subscriptions SET status = 'active', starts_at = now() WHERE id = $1::uuid", [subscription.subscription_id]);
+        await executor.query(
+          "INSERT INTO platform_audit_logs (actor_id,action,target_type,target_id,new_value,reason) VALUES ($1,'business.cash_payment_recorded','business',$2,$3,$4)",
+          [user.id, request.params.businessId, JSON.stringify({ amountMinor: body.amountMinor }), body.receiptReference],
+        );
       });
+      response.status(201).json({ data: { status: "recorded", paymentMethod: "cash", amountMinor: body.amountMinor } });
     } catch (error) {
       next(error);
     }
@@ -1859,6 +1945,10 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
           body.bankAccountNumber?encryptBankValue(body.bankAccountNumber,config.bankEncryptionKey):null,
           body.bankAccountNumber?.slice(-4)??null,body.ifsc?.toUpperCase()??null,body.pan?.toUpperCase()??null],
       );
+      await businessDatabase().query(
+        "INSERT INTO user_role_assignments (user_id, role_id) SELECT $1, id FROM roles WHERE role_key = 'affiliate_partner' ON CONFLICT DO NOTHING",
+        [user.id],
+      );
       response.status(201).json({data:{id:result.rows[0]!.id,status:"pending_verification",affiliateCode:code}});
     }catch(error){next(error);}
   });
@@ -1979,8 +2069,14 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
       if(!user.roles.some((role)=>role.key==="customer")) throw new AuthError("ACCESS_DENIED",403,"Customer account required.");
       const body=z.object({businessId:z.string().uuid(),addressId:z.string().uuid(),paymentMethod:z.enum(["cod","online"]),couponCode:z.string().max(80).nullable().optional()}).strict().parse(request.body);
       const db=businessDatabase();
-      const address=await db.query("SELECT id FROM customer_addresses WHERE id=$1 AND customer_id=$2",[body.addressId,user.id]);
+      const address=await db.query<{pin_code:string;address_line1:string;address_line2:string|null;city:string;state:string}>(
+        "SELECT pin_code,address_line1,address_line2,city,state FROM customer_addresses WHERE id=$1 AND customer_id=$2",[body.addressId,user.id]);
       if(!address.rowCount) throw new BusinessError("ACCESS_DENIED",403,"Delivery address not found.");
+      await assertPinCodeServiceable(db,body.businessId,address.rows[0]!.pin_code);
+      const deliveryAddress=[address.rows[0]!.address_line1,address.rows[0]!.address_line2,address.rows[0]!.city,address.rows[0]!.state,address.rows[0]!.pin_code]
+        .filter(Boolean).join(", ");
+      const pickup=await db.query<{line:string}>(
+        "SELECT concat_ws(', ',door_number,street,area,city,state,pin_code) AS line FROM business_addresses WHERE business_id=$1 ORDER BY is_registered DESC, created_at LIMIT 1",[body.businessId]);
       const cart=await db.query<{id:string}>("SELECT id FROM carts WHERE customer_id=$1 AND business_id=$2",[user.id,body.businessId]);
       if(!cart.rowCount) throw new BusinessError("CART_EMPTY",409,"Cart is empty.");
       if(body.paymentMethod==="online") throw new BusinessError("PAYMENT_GATEWAY_NOT_CONFIGURED",503,"Online payment gateway is not configured.");
@@ -2002,14 +2098,14 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
       const result=await db.transaction(async(executor)=>{
         const order=await executor.query<{id:string}>(
           `INSERT INTO orders (business_id,customer_id,address_id,order_number,status,payment_status,subtotal_minor,tax_minor,payable_minor)
-           VALUES ($1,$2,$3,$4,'pending','pending',$5,$6,$5+$6) RETURNING id`,
+           VALUES ($1,$2,$3,$4,'pending','pending',$5::bigint,$6::bigint,$5::bigint+$6::bigint) RETURNING id`,
           [body.businessId,user.id,body.addressId,orderNumber,subtotal,taxMinor],
         );
         for(const item of items.rows){
           const price=item.sale_price_minor??item.regular_price_minor;
           const itemTax=Math.round(price*item.quantity*Number(item.tax_percent)/100);
           await executor.query(
-            "INSERT INTO order_items(order_id,product_id,variant_id,product_name,sku,unit_price_minor,quantity,tax_minor,line_total_minor) SELECT $1,$2,$3,p.name,p.sku,$4,$5,$6,$4*$5 FROM products p WHERE p.id=$2",
+            "INSERT INTO order_items(order_id,product_id,variant_id,product_name,sku,unit_price_minor,quantity,tax_minor,line_total_minor) SELECT $1,$2,$3,p.name,p.sku,$4::bigint,$5::integer,$6::bigint,$4::bigint*$5::integer FROM products p WHERE p.id=$2",
             [order.rows[0]!.id,item.product_id,item.variant_id,price,item.quantity,itemTax],
           );
           if(item.variant_id){
@@ -2020,6 +2116,10 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
             if(!updated.rowCount) throw new BusinessError("OUT_OF_STOCK",409,"Stock changed while checkout was in progress.");
           }
         }
+        await addOrderToRoute(executor,{
+          businessId:body.businessId,orderId:order.rows[0]!.id,pinCode:address.rows[0]!.pin_code,
+          pickupAddress:pickup.rows[0]?.line??null,deliveryAddress,codMinor:body.paymentMethod==="cod"?subtotal+taxMinor:0,
+        });
         await executor.query("DELETE FROM cart_items WHERE cart_id=$1",[cart.rows[0]!.id]);
         return order.rows[0]!;
       });
@@ -2090,7 +2190,9 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
   app.get("/api/v1/admin/businesses", async (request, response, next) => {
     try {
       const user = await authenticatedUser(request, auth, config);
-      if (!user.roles.some((role) => role.key === "super_admin")) throw new AuthError("ACCESS_DENIED", 403, "Super Admin access is required.");
+      if (!user.roles.some((role) => role.key === "super_admin" || role.key === "oss_employee")) {
+        throw new AuthError("ACCESS_DENIED", 403, "Super Admin or OSS employee access is required.");
+      }
       const db = businessDatabase();
       const result = await db.query(
         `SELECT b.id,b.name,b.business_kind,b.status,b.requested_subdomain,b.created_at,
@@ -2107,7 +2209,9 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
   app.patch("/api/v1/admin/businesses/:businessId/status", async (request, response, next) => {
     try {
       const user = await authenticatedUser(request, auth, config);
-      if (!user.roles.some((role) => role.key === "super_admin")) throw new AuthError("ACCESS_DENIED", 403, "Super Admin access is required.");
+      if (!user.roles.some((role) => role.key === "super_admin" || role.key === "oss_employee")) {
+        throw new AuthError("ACCESS_DENIED", 403, "Super Admin or OSS employee access is required.");
+      }
       const body = z.object({
         status: z.enum(["pending_admin_approval","active","rejected","suspended","expired"]),
         reason: z.string().max(1000).nullable().optional(),
@@ -2306,7 +2410,11 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
       await businessDatabase().transaction(async(executor)=>{
         await executor.query("UPDATE delivery_assignments SET status=$2,delivered_at=CASE WHEN $2='delivered' THEN now() ELSE delivered_at END,updated_at=now() WHERE id=$1",[request.params.assignmentId,body.status]);
         await executor.query("INSERT INTO delivery_status_history (assignment_id,from_status,to_status,changed_by,note) VALUES ($1,$2,$3,$4,$5)",[request.params.assignmentId,assignment.rows[0]!.status,body.status,user.id,body.note??null]);
-        if(body.status==="delivered") await executor.query("UPDATE delivery_profiles SET availability_status='online',updated_at=now() WHERE id=$1",[profile.rows[0]!.id]);
+        if(isTerminalAssignmentStatus(body.status)){
+          await releaseAgentIfIdle(executor,profile.rows[0]!.id);
+          const route=await executor.query<{route_id:string|null}>("SELECT route_id FROM delivery_assignments WHERE id=$1",[request.params.assignmentId]);
+          if(route.rows[0]?.route_id) await completeRouteIfDone(executor,route.rows[0].route_id);
+        }
       });
       response.status(204).end();
     }catch(error){next(error);}
@@ -2721,5 +2829,5 @@ function redirectPath(user: PublicUser): string {
   if (user.roles.some((role) => role.key === "delivery_boy" || role.key === "fleet_manager")) {
     return "/transport";
   }
-  return "/marketplace";
+  return "/shop";
 }

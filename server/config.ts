@@ -24,7 +24,8 @@ export type AppConfig = {
   host: string;
   webOrigin: string;
   databaseUrl: string;
-  otpProvider: "development";
+  // "disabled" turns off OTP entirely (no code is ever issued); accounts sign in with a password.
+  otpProvider: "development" | "disabled";
   otpHashSecret: string;
   otpTtlSeconds: number;
   otpResendCooldownSeconds: number;
@@ -39,12 +40,13 @@ export type AppConfig = {
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = configSchema.parse(env);
   if (parsed.NODE_ENV === "production") {
-    throw new Error(
-      "Production startup is disabled until an approved production OTP provider adapter is configured.",
-    );
-  }
-  if (parsed.OTP_PROVIDER !== "development") {
-    throw new Error("Unsupported OTP_PROVIDER. Only the development provider is configured.");
+    // The development OTP provider issues the fixed code 1234, so production may only run with OTP disabled.
+    if (parsed.OTP_PROVIDER !== "disabled") {
+      throw new Error("Production requires OTP_PROVIDER=disabled until an approved SMS OTP adapter exists.");
+    }
+    if (!env.BANK_ENCRYPTION_KEY) throw new Error("Production requires an explicit BANK_ENCRYPTION_KEY.");
+  } else if (parsed.OTP_PROVIDER !== "development" && parsed.OTP_PROVIDER !== "disabled") {
+    throw new Error("Unsupported OTP_PROVIDER. Use development or disabled.");
   }
   return {
     environment: parsed.NODE_ENV,
@@ -52,7 +54,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     host: parsed.API_HOST,
     webOrigin: parsed.WEB_ORIGIN,
     databaseUrl: parsed.DATABASE_URL,
-    otpProvider: "development",
+    otpProvider: parsed.OTP_PROVIDER as AppConfig["otpProvider"],
     otpHashSecret: parsed.OTP_HASH_SECRET,
     otpTtlSeconds: parsed.OTP_TTL_SECONDS,
     otpResendCooldownSeconds: parsed.OTP_RESEND_COOLDOWN_SECONDS,

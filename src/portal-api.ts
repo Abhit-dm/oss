@@ -1,0 +1,224 @@
+import { apiRequest } from "./api-client";
+
+export type Money = number | string;
+
+export type CartLine = {
+  productId: string;
+  name: string;
+  quantity: number;
+  unitPriceMinor: number;
+  taxMinor: number;
+  lineTotalMinor: number;
+  inStock: boolean;
+};
+export type Cart = {
+  businessId: string;
+  items: CartLine[];
+  subtotalMinor: number;
+  taxMinor: number;
+  totalMinor: number;
+};
+
+export type Address = {
+  id: string;
+  label: string | null;
+  fullName: string;
+  phone: string;
+  addressLine1: string;
+  addressLine2: string | null;
+  city: string;
+  state: string;
+  pinCode: string;
+  isDefault: boolean;
+  latitude: number | null;
+  longitude: number | null;
+};
+
+export type AddressInput = Omit<Address, "id" | "isDefault" | "label" | "addressLine2" | "latitude" | "longitude"> & {
+  label?: string | null;
+  addressLine2?: string | null;
+  isDefault?: boolean;
+  latitude?: number | null;
+  longitude?: number | null;
+};
+
+export type Product = {
+  id: string;
+  business_id: string;
+  name: string;
+  description: string | null;
+  sku: string | null;
+  regular_price_minor: Money;
+  sale_price_minor: Money | null;
+  status: string;
+  business_name?: string;
+};
+
+export type MyBusiness = {
+  id: string;
+  name: string;
+  status: string;
+  businessKind: "product" | "service";
+  requestedSubdomain: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  createdAt: string;
+};
+
+export type PinCodeSetting = { pinCode: string; active: boolean };
+
+export type WebsiteTemplate = { id: string; name: string; category: string; description: string | null };
+
+export type AvailableRoute = {
+  id: string;
+  businessName: string;
+  pinCode: string;
+  stopCount: number;
+  codTotalMinor: number;
+  createdAt: string;
+};
+
+export type RouteStop = {
+  id: string;
+  status: string;
+  pickupAddress: string | null;
+  deliveryAddress: string;
+  codAmountMinor: number;
+  orderId: string | null;
+};
+
+export type ClaimedRoute = {
+  id: string;
+  pinCode: string;
+  status: string;
+  businessName: string;
+  stops: RouteStop[];
+};
+
+export type AvailabilityStatus = "online" | "offline" | "busy";
+
+export type DeliveryProfileInput = {
+  fullName: string;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+  vehicleType?: string | null;
+  vehicleRegistration?: string | null;
+  licenceNumber?: string | null;
+  emergencyContact?: string | null;
+};
+
+export type PendingDeliveryProfile = {
+  id: string;
+  full_name: string;
+  phone: string | null;
+  vehicle_type: string | null;
+  approval_status: string;
+  created_at: string;
+};
+
+export type AdminBusiness = {
+  id: string;
+  name: string;
+  business_kind: string;
+  status: string;
+  requested_subdomain: string | null;
+  created_at: string;
+};
+
+export type OrderSummary = {
+  id: string;
+  order_number: string;
+  status: string;
+  payment_status: string;
+  payable_minor: Money;
+  created_at: string;
+};
+
+export const cartApi = {
+  get: (businessId: string) => apiRequest<Cart>(`/cart?businessId=${encodeURIComponent(businessId)}`),
+  add: (input: { businessId: string; productId: string; quantity: number }) =>
+    apiRequest<void>("/cart/items", { method: "POST", body: JSON.stringify(input) }),
+  remove: (businessId: string, productId: string) =>
+    apiRequest<void>(`/cart/items?businessId=${encodeURIComponent(businessId)}&productId=${encodeURIComponent(productId)}`, { method: "DELETE" }),
+};
+
+export const addressApi = {
+  list: () => apiRequest<Address[]>("/customer/addresses"),
+  create: (input: AddressInput) =>
+    apiRequest<{ id: string }>("/customer/addresses", { method: "POST", body: JSON.stringify(input) }),
+  remove: (addressId: string) => apiRequest<void>(`/customer/addresses/${addressId}`, { method: "DELETE" }),
+};
+
+export const orderApi = {
+  checkout: (input: { businessId: string; addressId: string; paymentMethod: "cod" }) =>
+    apiRequest<{ id: string; orderNumber: string; status: string }>("/orders/checkout", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  list: (businessId?: string) =>
+    apiRequest<{ items: OrderSummary[] }>(businessId ? `/orders?businessId=${encodeURIComponent(businessId)}` : "/orders"),
+};
+
+export const marketplaceApi = {
+  products: () => apiRequest<{ items: Product[] }>("/marketplace/products"),
+};
+
+export const businessApi = {
+  mine: () => apiRequest<MyBusiness[]>("/business/registrations"),
+  products: (businessId: string) => apiRequest<{ items: Product[] }>(`/businesses/${businessId}/products`),
+  createProduct: (businessId: string, input: { name: string; sku?: string | null; description?: string | null; regularPriceMinor: number; salePriceMinor?: number | null; taxPercent?: number; status?: string }) =>
+    apiRequest<{ id: string }>(`/businesses/${businessId}/products`, { method: "POST", body: JSON.stringify(input) }),
+  updateProduct: (businessId: string, productId: string, input: Record<string, unknown>) =>
+    apiRequest<void>(`/businesses/${businessId}/products/${productId}`, { method: "PATCH", body: JSON.stringify(input) }),
+  pincodes: (businessId: string) => apiRequest<PinCodeSetting[]>(`/businesses/${businessId}/delivery-pincodes`),
+  savePincodes: (businessId: string, pinCodes: string[]) =>
+    apiRequest<PinCodeSetting[]>(`/businesses/${businessId}/delivery-pincodes`, { method: "PUT", body: JSON.stringify({ pinCodes }) }),
+  templates: () => apiRequest<{ items: WebsiteTemplate[] }>("/websites/templates"),
+  website: (businessId: string) => apiRequest<Record<string, unknown>>(`/businesses/${businessId}/website`),
+  setTemplate: (businessId: string, templateId: string) =>
+    apiRequest<void>(`/businesses/${businessId}/website/template`, { method: "PUT", body: JSON.stringify({ templateId }) }),
+  saveLocation: (businessId: string, location: { latitude: number | null; longitude: number | null }) =>
+    apiRequest<void>(`/businesses/${businessId}/location`, { method: "PUT", body: JSON.stringify(location) }),
+  saveDraft: (businessId: string, configuration: Record<string, unknown>) =>
+    apiRequest<void>(`/businesses/${businessId}/website/draft`, { method: "PUT", body: JSON.stringify({ configuration }) }),
+  publish: (businessId: string) => apiRequest<Record<string, unknown>>(`/businesses/${businessId}/website/publish`, { method: "POST", body: "{}" }),
+};
+
+export type DeliveryProfile = {
+  fullName: string;
+  approvalStatus: "pending" | "approved" | "rejected" | "suspended";
+  availability: AvailabilityStatus;
+  vehicleType: string | null;
+};
+
+export const deliveryApi = {
+  profile: () => apiRequest<DeliveryProfile>("/delivery/profile"),
+  createProfile: (input: DeliveryProfileInput) =>
+    apiRequest<{ id: string }>("/delivery/profile", { method: "POST", body: JSON.stringify(input) }),
+  setAvailability: (availability: AvailabilityStatus) =>
+    apiRequest<void>("/delivery/availability", { method: "PATCH", body: JSON.stringify({ availability }) }),
+  availableRoutes: () => apiRequest<AvailableRoute[]>("/delivery/routes/available"),
+  claimRoute: (routeId: string) => apiRequest<void>(`/delivery/routes/${routeId}/claim`, { method: "POST", body: "{}" }),
+  myRoutes: () => apiRequest<ClaimedRoute[]>("/delivery/routes/mine"),
+  updateStop: (assignmentId: string, status: string) =>
+    apiRequest<void>(`/delivery/assignments/${assignmentId}/status`, { method: "PATCH", body: JSON.stringify({ status }) }),
+};
+
+export const adminApi = {
+  pendingDeliveryProfiles: (status = "pending") =>
+    apiRequest<PendingDeliveryProfile[]>(`/admin/delivery-profiles?status=${status}`),
+  setDeliveryApproval: (profileId: string, status: "approved" | "rejected" | "suspended") =>
+    apiRequest<void>(`/admin/delivery-profiles/${profileId}/approval`, { method: "PATCH", body: JSON.stringify({ status }) }),
+  businesses: () => apiRequest<{ items: AdminBusiness[] }>("/admin/businesses"),
+  setBusinessStatus: (businessId: string, status: string, reason?: string) =>
+    apiRequest<void>(`/admin/businesses/${businessId}/status`, { method: "PATCH", body: JSON.stringify({ status, reason }) }),
+  recordCashPayment: (businessId: string, input: { amountMinor: number; receiptReference: string }) =>
+    apiRequest<void>(`/admin/businesses/${businessId}/cash-payment`, { method: "POST", body: JSON.stringify(input) }),
+  dashboard: () => apiRequest<Record<string, unknown>>("/admin/mobile/dashboard"),
+};
+
+export const affiliateApi = {
+  register: (input: { address?: string | null; referralSource?: string | null; termsAccepted: true }) =>
+    apiRequest<{ id: string; status: string; affiliateCode: string }>("/affiliates/register", { method: "POST", body: JSON.stringify(input) }),
+};

@@ -62,7 +62,22 @@ export type VerifyChallengeResult =
   | { kind: "account_conflict" }
   | { kind: "not_found" };
 
+export interface PasswordAccount {
+  userId: string;
+  status: PublicUser["status"];
+  passwordHash: string | null;
+}
+
 export interface AuthRepository {
+  findPasswordAccount(phone: string): Promise<PasswordAccount | null>;
+  createPasswordSession(input: {
+    userId: string;
+    accessTokenHash: string;
+    refreshTokenHash: string;
+    accessExpiresAt: Date;
+    refreshExpiresAt: Date;
+    now: Date;
+  }): Promise<SessionResult | null>;
   createChallenge(input: ChallengeStart): Promise<boolean>;
   getChallenge(id: string): Promise<OtpChallengeRecord | null>;
   verifyChallenge(input: VerifyChallengeInput): Promise<VerifyChallengeResult>;

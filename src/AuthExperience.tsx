@@ -2,7 +2,9 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, ShieldCheck } from "lucide-react";
 import {
   AuthApiError,
+  getAuthMethods,
   getCurrentUser,
+  loginWithPassword,
   logout,
   refreshSession,
   startOtp,
@@ -47,12 +49,21 @@ export function OtpForm({ initialMode = "login", onAuthenticated }: Props) {
   const [mode, setMode] = useState(initialMode);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
+  const [accountType, setAccountType] = useState<"customer" | "business_owner" | "delivery_boy">("customer");
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
   const [challengeId, setChallengeId] = useState("");
   const [testCode, setTestCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [method, setMethod] = useState<"password" | "code">("password");
+  const [codeSignIn, setCodeSignIn] = useState(false);
+
+  useEffect(() => {
+    getAuthMethods()
+      .then((methods) => setCodeSignIn(methods.codeSignIn))
+      .catch(() => setCodeSignIn(false));
+  }, []);
 
   async function begin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -62,7 +73,7 @@ export function OtpForm({ initialMode = "login", onAuthenticated }: Props) {
       const challenge = await startOtp({
         phone,
         purpose: mode,
-        ...(mode === "register" ? { registration: { fullName, email: email || null } } : {}),
+        ...(mode === "register" ? { registration: { fullName, email: email || null, accountType } } : {}),
       });
       setChallengeId(challenge.challengeId);
       setTestCode(challenge.testCode ?? "");
@@ -133,9 +144,18 @@ export function OtpForm({ initialMode = "login", onAuthenticated }: Props) {
       </div>
       <p className="auth-description">
         {mode === "register"
-          ? "Create a customer account. Other role accounts require an authorized invitation."
-          : "We’ll verify your mobile number with a one-time code."}
+          ? "Business and delivery accounts can be created here, and go live after OSS review."
+          : method === "password"
+            ? "Sign in with the mobile number and password from your OSS login sheet."
+            : "We’ll verify your mobile number with a one-time code."}
       </p>
+      {mode === "login" && method === "password" ? (
+        <PasswordSignIn onAuthenticated={onAuthenticated} />
+      ) : mode === "register" && !codeSignIn ? (
+        <p className="auth-description" role="status">
+          Self sign-up needs mobile verification, which is not live yet. Ask OSS to create your account, then sign in with your password.
+        </p>
+      ) : (
       <form className="login-form" onSubmit={begin}>
         {mode === "register" && (
           <>
@@ -146,6 +166,14 @@ export function OtpForm({ initialMode = "login", onAuthenticated }: Props) {
             <label>
               Email address <span className="auth-optional">(optional)</span>
               <input type="email" autoComplete="email" value={email} onChange={(event) => { setEmail(event.target.value); setError(""); }} maxLength={254} />
+            </label>
+            <label>
+              I want to
+              <select value={accountType} onChange={(event) => { setAccountType(event.target.value as typeof accountType); setError(""); }}>
+                <option value="customer">Shop on OSS</option>
+                <option value="business_owner">Sell on OSS (register my business)</option>
+                <option value="delivery_boy">Deliver orders (delivery partner)</option>
+              </select>
             </label>
           </>
         )}
@@ -167,10 +195,84 @@ export function OtpForm({ initialMode = "login", onAuthenticated }: Props) {
           <ArrowRight size={16} />
         </button>
       </form>
-      <p className="auth-safety-note"><ShieldCheck size={14} /> Your code is verified by OSS’s server.</p>
+      )}
+      {mode === "login" && codeSignIn && (
+        <button
+          className="text-link auth-secondary-action"
+          type="button"
+          onClick={() => { setMethod(method === "password" ? "code" : "password"); setError(""); }}
+        >
+          {method === "password" ? "Use a one-time code instead" : "Sign in with password instead"}
+        </button>
+      )}
+      <p className="auth-safety-note"><ShieldCheck size={14} /> Your sign-in is checked by OSS’s server.</p>
     </>
   );
 }
+
+function PasswordSignIn({ onAuthenticated }: Pick<Props, "onAuthenticated">) {
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  async function signIn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitting(true);
+    setError("");
+    try {
+      const result = await loginWithPassword(phone, password);
+      if (onAuthenticated) {
+        onAuthenticated(result.user, result.redirectPath);
+      } else {
+        window.location.assign(result.redirectPath);
+      }
+    } catch (requestError) {
+      setError(errorText(requestError));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <form className="login-form" onSubmit={signIn}>
+      <label>
+        Mobile number (international format)
+        <input
+          type="tel"
+          autoComplete="username"
+          placeholder="+919000000201"
+          value={phone}
+          onChange={(event) => { setPhone(event.target.value); setError(""); }}
+          required
+          maxLength={20}
+        />
+      </label>
+      <label>
+        Password
+        <input
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(event) => { setPassword(event.target.value); setError(""); }}
+          required
+          maxLength={128}
+        />
+      </label>
+      {error && <p className="login-error" role="alert">{error}</p>}
+      <button className="button-primary full-button" type="submit" disabled={submitting}>
+        {submitting ? "Signing in…" : "Sign in"} <ArrowRight size={16} />
+      </button>
+    </form>
+  );
+}
+
+// Download links for the Android apps. The APK files are published next to the website by the deploy workflow.
+const androidApps = [
+  { label: "Download the customer app", href: "/downloads/oss-customer.apk" },
+  { label: "Download the business owner app", href: "/downloads/oss-business-owner.apk" },
+  { label: "Download the delivery partner app", href: "/downloads/oss-delivery-partner.apk" },
+] as const;
 
 export function AuthExperiencePage({ mode }: { mode: "login" | "register" }) {
   return (
@@ -180,6 +282,14 @@ export function AuthExperiencePage({ mode }: { mode: "login" | "register" }) {
         <span className="section-kicker">SECURE ACCOUNT ACCESS</span>
         <h1>{mode === "register" ? "Create your account" : "Welcome back"}</h1>
         <OtpForm initialMode={mode} />
+        <div className="auth-app-downloads" aria-label="Android apps">
+          <p className="auth-description">Prefer the Android app?</p>
+          {androidApps.map((app) => (
+            <a key={app.href} className="button-secondary full-button" href={app.href} download>
+              {app.label}
+            </a>
+          ))}
+        </div>
       </div>
     </main>
   );

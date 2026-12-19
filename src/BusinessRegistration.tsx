@@ -6,7 +6,6 @@ import {
   submitBusinessRegistration,
   updateBusinessRegistration,
   AuthApiError,
-  initiateBusinessPayment,
   getCurrentUser,
   type AuthUser,
 } from "./auth-api";
@@ -69,12 +68,6 @@ export function BusinessRegistrationPage({ user }: { user: AuthUser }) {
     } catch(caught) { setError(caught instanceof AuthApiError ? caught.message : String(caught)); }
   }
 
-  async function testPayment() {
-    setError("");
-    try { await initiateBusinessPayment(businessId); }
-    catch(caught) { setError(caught instanceof AuthApiError ? caught.message : "Payment gateway configuration is pending."); }
-  }
-
   const filteredCategories = categories.filter((category) => category.businessKind === kind);
   return (
     <main className="auth-page business-registration-page">
@@ -119,9 +112,9 @@ export function BusinessRegistrationPage({ user }: { user: AuthUser }) {
             <form className="login-form" onSubmit={submit}>
               <label>Subscription plan<select name="plan" required><option value="">Select plan</option>{plans.map((plan)=><option value={plan.id} key={plan.id}>{plan.name} — {plan.currency} {Number(plan.amount_minor)/100}{plan.billing_cycle ? ` / ${plan.billing_cycle}` : " — billing cycle to be configured"}</option>)}</select></label>
               <label><input type="checkbox" required/> I accept the applicable terms and conditions.</label>
-              <button className="button-primary full-button" type="submit">Submit for payment</button>
+              <button className="button-primary full-button" type="submit">Submit registration</button>
             </form>
-            {status && <div className="registration-status" role="status"><strong>Status: {status}</strong><button type="button" onClick={testPayment}>Check payment configuration</button></div>}
+            {status && <div className="registration-status" role="status"><strong>Status: {status}</strong><p>Pay the ₹999 subscription fee in cash at the OSS office. OSS staff record the receipt and then review your business.</p></div>}
           </>
         )}
       </section>

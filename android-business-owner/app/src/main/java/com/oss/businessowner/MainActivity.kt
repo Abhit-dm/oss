@@ -1,58 +1,52 @@
 package com.oss.businessowner
 
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import com.oss.businessowner.data.ApiConfig
-import com.oss.businessowner.data.SecureSessionStore
+import androidx.activity.OnBackPressedCallback
 
+/**
+ * Shows the live OSS website for this role inside the app. Sign-in, cookies and every portal
+ * run on the server, so the app and the website always match. Links to other sites open in the browser.
+ */
 class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+    private lateinit var webView: WebView
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val sessionStore = SecureSessionStore(applicationContext)
-        val api = ApiConfig.create(sessionStore)
-
-        setContent {
-            val phone = remember { mutableStateOf("") }
-            val code = remember { mutableStateOf("") }
-            val status = remember { mutableStateOf("Sign in with your OSS mobile number") }
-            val challengeId = remember { mutableStateOf("") }
-
-            MaterialTheme {
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text("OSS Business Owner", style = MaterialTheme.typography.headlineSmall)
-                    OutlinedTextField(
-                        value = phone.value,
-                        onValueChange = { phone.value = it },
-                        label = { Text("Mobile number") },
-                    )
-                    Button(onClick = {
-                        status.value = "OTP flow requires the configured OSS API and backend session."
-                    }) { Text("Request OTP") }
-                    OutlinedTextField(
-                        value = code.value,
-                        onValueChange = { code.value = it },
-                        label = { Text("Verification code") },
-                        enabled = challengeId.value.isNotEmpty(),
-                    )
-                    Text(status.value)
-                }
+        val ossHost = Uri.parse(BuildConfig.OSS_WEB_ORIGIN).host
+        webView = WebView(this)
+        setContentView(webView)
+        webView.settings.javaScriptEnabled = true
+        webView.settings.domStorageEnabled = true
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val target = request.url
+                if (target.scheme == "https" && target.host == ossHost) return false
+                startActivity(Intent(Intent.ACTION_VIEW, target))
+                return true
             }
         }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (webView.canGoBack()) webView.goBack() else finish()
+            }
+        })
+        if (savedInstanceState != null) {
+            webView.restoreState(savedInstanceState)
+        } else {
+            webView.loadUrl(BuildConfig.OSS_WEB_ORIGIN + BuildConfig.OSS_START_PATH)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        webView.saveState(outState)
     }
 }

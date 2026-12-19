@@ -14,7 +14,9 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.4"
-        buildConfigField("String", "OSS_API_BASE_URL", "\"https://api.oss.example/\"")
+        buildConfigField("String", "OSS_API_BASE_URL", "\"https://oss.abhitcare.cloud/api/v1/\"")
+        buildConfigField("String", "OSS_WEB_ORIGIN", "\"https://oss.abhitcare.cloud\"")
+        buildConfigField("String", "OSS_START_PATH", "\"/login\"")
     }
 
     buildFeatures {

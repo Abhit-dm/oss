@@ -65,7 +65,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export function startOtp(input: {
   phone: string;
   purpose: "login" | "register";
-  registration?: { fullName: string; email: string | null };
+  registration?: { fullName: string; email: string | null; accountType?: "customer" | "business_owner" | "delivery_boy" };
 }) {
   return request<{ challengeId: string; expiresAt: string; retryAfter: string; testCode?: string }>(
     "/auth/otp/start",
@@ -77,6 +77,17 @@ export function verifyOtp(challengeId: string, code: string) {
   return request<AuthenticatedResponse & { accessExpiresAt: string }>("/auth/otp/verify", {
     method: "POST",
     body: JSON.stringify({ challengeId, code }),
+  });
+}
+
+export function getAuthMethods() {
+  return request<{ password: boolean; codeSignIn: boolean }>("/auth/methods");
+}
+
+export function loginWithPassword(phone: string, password: string) {
+  return request<AuthenticatedResponse>("/auth/password/login", {
+    method: "POST",
+    body: JSON.stringify({ phone, password }),
   });
 }
 
@@ -116,10 +127,6 @@ export function getBusinessRegistration(businessId:string) {
 
 export function submitBusinessRegistration(businessId:string, planId:string) {
   return request<{status:string}>(`/business/registrations/${businessId}/submit`, { method:"POST", body:JSON.stringify({ planId, termsAccepted:true }) });
-}
-
-export function initiateBusinessPayment(businessId:string) {
-  return request<never>(`/business/registrations/${businessId}/payment/initiate`, { method:"POST", body:"{}" });
 }
 
 export function getMarketplaceProducts(search?:string) {

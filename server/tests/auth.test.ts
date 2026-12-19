@@ -265,9 +265,54 @@ test("the controlled bootstrap creates one verified Super Admin and production r
         DATABASE_URL: "postgresql://test:test@localhost/test",
         OTP_PROVIDER: "development",
         OTP_HASH_SECRET: "production-test-secret-must-never-be-used",
+        BANK_ENCRYPTION_KEY: "production-bank-key-must-be-set-explicitly-0001",
       }),
-      /Production startup is disabled/,
+      /Production requires OTP_PROVIDER=disabled/,
     );
+    assert.throws(
+      () => loadConfig({
+        NODE_ENV: "production",
+        DATABASE_URL: "postgresql://test:test@localhost/test",
+        OTP_PROVIDER: "disabled",
+        OTP_HASH_SECRET: "production-test-secret-must-never-be-used",
+      }),
+      /Production requires an explicit BANK_ENCRYPTION_KEY/,
+    );
+    const production = loadConfig({
+      NODE_ENV: "production",
+      DATABASE_URL: "postgresql://test:test@localhost/test",
+      OTP_PROVIDER: "disabled",
+      OTP_HASH_SECRET: "production-test-secret-must-never-be-used",
+      BANK_ENCRYPTION_KEY: "production-bank-key-must-be-set-explicitly-0001",
+    });
+    assert.equal(production.otpProvider, "disabled");
+  } finally {
+    await harness.database.close();
+  }
+});
+
+test("self-signup grants the requested account role and defaults to customer", async () => {
+  const harness = await createHarness();
+  try {
+    const cases = [
+      { phone: "+14155550201", accountType: "business_owner" as const, role: "business_owner" },
+      { phone: "+14155550202", accountType: "delivery_boy" as const, role: "delivery_boy" },
+      { phone: "+14155550203", accountType: undefined, role: "customer" },
+    ];
+    for (const item of cases) {
+      const challenge = await harness.auth.startOtp({
+        phone: item.phone,
+        purpose: "register",
+        registration: { fullName: "Self Signup", email: null, accountType: item.accountType },
+        remoteAddress: "127.0.0.3",
+      });
+      const session = await harness.auth.verifyOtp({
+        challengeId: challenge.challengeId,
+        code: "1234",
+        remoteAddress: "127.0.0.3",
+      });
+      assert.deepEqual(session.user.roles.map((role) => role.key), [item.role]);
+    }
   } finally {
     await harness.database.close();
   }

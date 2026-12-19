@@ -14,3 +14,12 @@ dist-server/
 .env.*
 !.env.example
 .private-business-documents/
+
+# Android build output and local SDK paths
+android-*/build/
+android-*/.gradle/
+android-*/local.properties
+
+# JVM crash and replay logs written by the JVM at the repo root
+hs_err_pid*.log
+replay_pid*.log

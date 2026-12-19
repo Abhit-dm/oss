@@ -54,7 +54,7 @@ test("web registration and session endpoints use HttpOnly cookies and stable err
     assert.equal(cookies.length, 2);
     assert.ok(cookies.every((cookie) => /HttpOnly/i.test(cookie) && /SameSite=Strict/i.test(cookie)));
     const session = await verified.json() as { data: { redirectPath: string; user: { fullName: string } } };
-    assert.equal(session.data.redirectPath, "/marketplace");
+    assert.equal(session.data.redirectPath, "/shop");
     assert.equal(session.data.user.fullName, "Cookie Test");
     assert.equal(JSON.stringify(session).includes("accessToken"), false);
     const cookieHeader = cookies.map((cookie) => cookie.split(";")[0]).join("; ");

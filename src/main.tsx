@@ -10,22 +10,25 @@ import { BusBookingPage } from "./BusBooking";
 import { HotelBookingPage } from "./HotelBooking";
 import { CustomerCrmPage } from "./CustomerCrm";
 import { BillingPage } from "./Billing";
-import { AffiliatePage } from "./Affiliate";
 import { FleetPage } from "./Fleet";
+import { AdminPortalPage } from "./portals/AdminPortal";
+import { AffiliatePortalPage } from "./portals/AffiliatePortal";
+import { BusinessPortalPage } from "./portals/BusinessPortal";
+import { CustomerShopPage } from "./portals/CustomerShop";
+import { DeliveryPortalPage } from "./portals/DeliveryPortal";
+import { GetAppPage } from "./portals/GetAppPage";
+import { PublicSitePage, siteSubdomainFromLocation } from "./site/PublicSite";
 import "./index.css";
 
 const pathname = window.location.pathname;
 const authMode = pathname === "/register" ? "register" : "login";
-const protectedPaths = new Set([
-  "/admin",
-  "/employee",
-  "/crm",
-  "/business",
-  "/vendor",
-  "/affiliate",
-  "/transport",
-]);
-const page = pathname === "/login" || pathname === "/register"
+const protectedPaths = new Set(["/crm", "/vendor"]);
+
+const siteSubdomain = siteSubdomainFromLocation(window.location.hostname, pathname);
+
+const page = siteSubdomain
+  ? <PublicSitePage subdomain={siteSubdomain} />
+  : pathname === "/login" || pathname === "/register"
   ? <AuthExperiencePage mode={authMode} />
   : pathname === "/register-business"
     ? <BusinessRegistrationGate />
@@ -33,6 +36,8 @@ const page = pathname === "/login" || pathname === "/register"
     ? <WebsiteBuilderPage />
   : pathname === "/marketplace"
     ? <MarketplacePage />
+  : pathname === "/shop"
+    ? <CustomerShopPage />
   : pathname === "/services"
     ? <ServiceMarketplacePage />
   : pathname === "/buses"
@@ -44,9 +49,17 @@ const page = pathname === "/login" || pathname === "/register"
   : pathname === "/billing"
     ? <BillingPage />
   : pathname === "/affiliate"
-    ? <AffiliatePage />
+    ? <AffiliatePortalPage />
+  : pathname === "/business"
+    ? <BusinessPortalPage />
+  : pathname === "/transport"
+    ? <DeliveryPortalPage />
+  : pathname === "/admin" || pathname === "/employee"
+    ? <AdminPortalPage />
   : pathname === "/fleet"
     ? <FleetPage />
+  : pathname === "/get-app"
+    ? <GetAppPage />
   : protectedPaths.has(pathname)
     ? <ProtectedPortal />
     : <App />;

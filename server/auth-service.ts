@@ -10,13 +10,18 @@ import type {
   VerifyChallengeResult,
 } from "./auth-types.js";
 import { DevelopmentOtpProvider, generateDevelopmentOtp, type OtpProvider } from "./otp-provider.js";
+import { verifyPassword } from "./password.js";
 import { AppError } from "./errors.js";
 
 export class AuthError extends AppError {}
 
+export const selfRegistrationAccountTypes = ["customer", "business_owner", "delivery_boy"] as const;
+export type SelfRegistrationAccountType = (typeof selfRegistrationAccountTypes)[number];
+
 export type RegistrationInput = {
   fullName: string;
   email: string | null;
+  accountType?: SelfRegistrationAccountType;
 };
 
 export function normalizePhone(value: string): string {
@@ -72,14 +77,17 @@ function mapVerifyFailure(result: Exclude<VerifyChallengeResult, { kind: "succes
 }
 
 export class AuthService {
-  private readonly otpProvider: OtpProvider;
+  private readonly otpProvider: OtpProvider | null;
+  private readonly passwordAttempts = new Map<string, number[]>();
 
   constructor(
     private readonly repository: AuthRepository,
     private readonly config: AppConfig,
     provider?: OtpProvider,
   ) {
-    this.otpProvider = provider ?? new DevelopmentOtpProvider(config.environment);
+    this.otpProvider = provider ?? (config.otpProvider === "development"
+      ? new DevelopmentOtpProvider(config.environment)
+      : null);
   }
 
   async startOtp(input: {
@@ -93,12 +101,14 @@ export class AuthService {
       ? {
           fullName: normalizeFullName(input.registration?.fullName ?? ""),
           email: normalizeEmail(input.registration?.email ?? null),
+          accountType: input.registration?.accountType ?? "customer",
         }
       : null;
     const now = new Date();
     const id = randomUUID();
-    const otp = this.config.otpProvider === "development" ? generateDevelopmentOtp() : "";
-    if (!otp) throw new AuthError("OTP_PROVIDER_UNAVAILABLE", 503, "OTP delivery is not configured.");
+    const provider = this.otpProvider;
+    const otp = provider && this.config.otpProvider === "development" ? generateDevelopmentOtp() : "";
+    if (!otp || !provider) throw new AuthError("OTP_PROVIDER_UNAVAILABLE", 503, "Code sign-in is turned off. Sign in with your phone and password.");
     const expiresAt = new Date(now.getTime() + this.config.otpTtlSeconds * 1000);
     const resendAfter = new Date(now.getTime() + this.config.otpResendCooldownSeconds * 1000);
     const requestIpHash = createHmac("sha256", this.config.otpHashSecret)
@@ -121,7 +131,7 @@ export class AuthService {
       maxAttempts: this.config.otpMaxAttempts,
       hourlyLimit: this.config.otpMaxRequestsPerHour,
     });
-    const delivered = shouldDeliver ? await this.otpProvider.send(phone, otp) : undefined;
+    const delivered = shouldDeliver ? await provider.send(phone, otp) : undefined;
     return {
       challengeId: id,
       expiresAt: expiresAt.toISOString(),
@@ -159,6 +169,41 @@ export class AuthService {
     });
     if (result.kind !== "success") mapVerifyFailure(result);
     return { ...result.session, tokens };
+  }
+
+  async loginWithPassword(input: { phone: string; password: string; remoteAddress: string }): Promise<SessionResult> {
+    const phone = normalizePhone(input.phone);
+    this.enforcePasswordAttemptLimit(`phone:${phone}`);
+    this.enforcePasswordAttemptLimit(`ip:${input.remoteAddress}`);
+    const account = await this.repository.findPasswordAccount(phone);
+    const valid = await verifyPassword(input.password, account?.passwordHash);
+    if (!account || !valid) throw new AuthError("INVALID_CREDENTIALS", 401, "Phone number or password is incorrect.");
+    const tokens = { accessToken: createToken(), refreshToken: createToken() };
+    const now = new Date();
+    const session = await this.repository.createPasswordSession({
+      userId: account.userId,
+      accessTokenHash: hashOpaqueToken(tokens.accessToken),
+      refreshTokenHash: hashOpaqueToken(tokens.refreshToken),
+      accessExpiresAt: new Date(now.getTime() + this.config.accessTtlSeconds * 1000),
+      refreshExpiresAt: new Date(now.getTime() + this.config.refreshTtlSeconds * 1000),
+      now,
+    });
+    if (!session) throw new AuthError("ACCOUNT_UNAVAILABLE", 403, "This account is not available for sign-in.");
+    this.passwordAttempts.delete(`phone:${phone}`);
+    return { ...session, tokens };
+  }
+
+  // Counts failed and successful password attempts in a 15 minute window. Single-process limit, which is enough
+  // for one API instance; move it to the database if the API is ever scaled out.
+  private enforcePasswordAttemptLimit(key: string): void {
+    const windowMs = 15 * 60 * 1000;
+    const now = Date.now();
+    const recent = (this.passwordAttempts.get(key) ?? []).filter((time) => now - time < windowMs);
+    if (recent.length >= 10) {
+      throw new AuthError("RATE_LIMITED", 429, "Too many sign-in attempts. Wait 15 minutes and try again.");
+    }
+    recent.push(now);
+    this.passwordAttempts.set(key, recent);
   }
 
   async currentUser(accessToken: string | undefined): Promise<PublicUser> {
@@ -231,12 +276,12 @@ export class AuthService {
         hourlyLimit: this.config.otpMaxRequestsPerHour,
       },
     });
-    const delivered = await this.otpProvider.send(phone, otp);
+    const delivered = this.otpProvider ? await this.otpProvider.send(phone, otp) : undefined;
     return {
       challengeId,
       expiresAt: expiresAt.toISOString(),
       retryAfter: resendAfter.toISOString(),
-      ...(this.config.environment !== "production" && delivered.testCode
+      ...(this.config.environment !== "production" && delivered?.testCode
         ? { testCode: delivered.testCode }
         : {}),
     };
@@ -320,12 +365,12 @@ export class AuthService {
     const userId = bootstrap
       ? await this.repository.createBootstrapAdmin(userInput)
       : await this.repository.createPrivilegedUser(userInput);
-    const delivered = await this.otpProvider.send(phone, otp);
+    const delivered = this.otpProvider ? await this.otpProvider.send(phone, otp) : undefined;
     return {
       userId,
       challengeId,
       expiresAt: expiresAt.toISOString(),
-      ...(this.config.environment !== "production" && delivered.testCode
+      ...(this.config.environment !== "production" && delivered?.testCode
         ? { testCode: delivered.testCode }
         : {}),
     };

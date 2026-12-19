@@ -1,0 +1,33 @@
+name: Deploy to live
+
+# Every push to main goes live at https://oss.abhitcare.cloud. The VPS runs /var/www/oss.abhitcare.cloud/server/deploy.sh.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: oss-live-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Connect to the VPS
+        env:
+          OSS_CI_SSH_KEY: ${{ secrets.OSS_CI_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$OSS_CI_SSH_KEY" > ~/.ssh/oss_ci
+          chmod 600 ~/.ssh/oss_ci
+          # Pinned host key of the VPS srv1628575 (187.77.178.120), ED25519 SHA256:XsI/xNyh82Po6gEvlU8I/emDwcR//n70si6JaFZ4RjU
+          echo "187.77.178.120 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC4dJ/4liV2aT7hULCYjR3tX5IlA9yg+07KNaC9z7XIB" >> ~/.ssh/known_hosts
+
+      - name: Run the live deploy
+        # This key is restricted on the server to running deploy.sh only, so this command is ignored.
+        run: ssh -i ~/.ssh/oss_ci -o BatchMode=yes -o StrictHostKeyChecking=yes root@187.77.178.120

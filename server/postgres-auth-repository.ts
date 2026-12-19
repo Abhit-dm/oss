@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import type { AuthRepository, ChallengeStart, PublicUser, PrivilegedUserCreateInput, SessionResult, VerifyChallengeInput, VerifyChallengeResult } from "./auth-types.js";
+import type { AuthRepository, ChallengeStart, PasswordAccount, PublicUser, PrivilegedUserCreateInput, SessionResult, VerifyChallengeInput, VerifyChallengeResult } from "./auth-types.js";
 import { EMPLOYEE_GRANTABLE_PERMISSIONS } from "./auth-types.js";
 import type { Database, QueryExecutor } from "./database.js";
 import { ConflictError, RateLimitError } from "./errors.js";
@@ -32,6 +32,47 @@ function publicUser(row: UserRow, roles: PublicUser["roles"], permissions: Publi
 
 export class PostgresAuthRepository implements AuthRepository {
   constructor(private readonly database: Database) {}
+
+  async findPasswordAccount(phone: string): Promise<PasswordAccount | null> {
+    const result = await this.database.query<{ id: string; status: PublicUser["status"]; password_hash: string | null }>(
+      "SELECT id, status, password_hash FROM users WHERE phone_e164 = $1",
+      [phone],
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    return { userId: row.id, status: row.status, passwordHash: row.password_hash };
+  }
+
+  async createPasswordSession(input: Parameters<AuthRepository["createPasswordSession"]>[0]): Promise<SessionResult | null> {
+    return this.database.transaction(async (connection) => {
+      const found = await connection.query<UserRow>(
+        "SELECT id, full_name, phone_e164, email, status FROM users WHERE id = $1 AND status = 'active'",
+        [input.userId],
+      );
+      const row = found.rows[0];
+      if (!row) return null;
+      const roles = await connection.query<{ role_key: string }>(
+        `SELECT r.role_key FROM user_role_assignments ura JOIN roles r ON r.id = ura.role_id
+         LEFT JOIN tenants t ON t.id = ura.tenant_id
+         WHERE ura.user_id = $1 AND ura.revoked_at IS NULL AND (ura.tenant_id IS NULL OR t.status = 'active')`,
+        [row.id],
+      );
+      if (roles.rows.length === 0) return null;
+      await connection.query(
+        `INSERT INTO user_sessions
+          (user_id, access_token_hash, refresh_token_hash, access_expires_at, refresh_expires_at)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [row.id, input.accessTokenHash, input.refreshTokenHash, input.accessExpiresAt, input.refreshExpiresAt],
+      );
+      await connection.query("UPDATE users SET updated_at = $2 WHERE id = $1", [row.id, input.now]);
+      return {
+        user: await this.loadPublicUser(connection, row),
+        tokens: { accessToken: "", refreshToken: "" },
+        accessExpiresAt: input.accessExpiresAt,
+        refreshExpiresAt: input.refreshExpiresAt,
+      };
+    });
+  }
 
   async createChallenge(input: ChallengeStart): Promise<boolean> {
     return this.database.transaction(async (connection) => {
@@ -94,7 +135,7 @@ export class PostgresAuthRepository implements AuthRepository {
         id: string;
         phone_e164: string;
         purpose: ChallengeStart["purpose"];
-        registration_payload: { fullName: string; email: string | null } | null;
+        registration_payload: { fullName: string; email: string | null; accountType?: string } | null;
         code_hash: string;
         attempts: number;
         max_attempts: number;
@@ -146,10 +187,16 @@ export class PostgresAuthRepository implements AuthRepository {
           await connection.query("UPDATE otp_challenges SET consumed_at = $2 WHERE id = $1", [challenge.id, input.now]);
           return { kind: "account_conflict" };
         }
+        // Self-signup grants one global role. Business and delivery roles start
+        // unapproved; their routes gate on approval, not on the role alone.
+        const accountRole = challenge.registration_payload.accountType ?? "customer";
+        const roleKey = ["customer", "business_owner", "delivery_boy"].includes(accountRole)
+          ? accountRole
+          : "customer";
         await connection.query(
           `INSERT INTO user_role_assignments (user_id, role_id)
-           SELECT $1, id FROM roles WHERE role_key = 'customer'`,
-          [user.id],
+           SELECT $1, id FROM roles WHERE role_key = $2`,
+          [user.id, roleKey],
         );
         await connection.query(
           "INSERT INTO audit_events (actor_user_id, subject_user_id, action) VALUES ($1, $1, 'user.registered')",

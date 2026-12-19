@@ -55,6 +55,9 @@ export async function createHarness() {
   const fleetMigration = await readFile(new URL("../migrations/0017_fleet.sql", import.meta.url), "utf8");
   const mapsMigration = await readFile(new URL("../migrations/0018_maps_tracking.sql", import.meta.url), "utf8");
   const gstMigration = await readFile(new URL("../migrations/0019_gst_compliance.sql", import.meta.url), "utf8");
+  const deliveryRoutingMigration = await readFile(new URL("../migrations/0020_delivery_routing.sql", import.meta.url), "utf8");
+  const passwordLoginMigration = await readFile(new URL("../migrations/0021_password_login.sql", import.meta.url), "utf8");
+  const templatesAndMapsMigration = await readFile(new URL("../migrations/0022_templates_and_maps.sql", import.meta.url), "utf8");
   await client.exec(migration);
   await client.exec(businessMigration);
   await client.exec(subdomainMigration);
@@ -72,6 +75,9 @@ export async function createHarness() {
   await client.exec(fleetMigration);
   await client.exec(mapsMigration);
   await client.exec(gstMigration);
+  await client.exec(deliveryRoutingMigration);
+  await client.exec(passwordLoginMigration);
+  await client.exec(templatesAndMapsMigration);
   const config = loadConfig({
     NODE_ENV: "test",
     DATABASE_URL: "postgresql://test:test@localhost/test",
