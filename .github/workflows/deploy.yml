@@ -32,6 +32,8 @@ jobs:
         # This key is restricted on the server to running deploy.sh only, so this command is ignored.
         # The VPS sometimes drops the first connection from GitHub runners, so retry a few times before failing.
         run: |
+          # GitHub runs steps with bash -e, which would stop at the first failed attempt.
+          set +e
           for attempt in 1 2 3 4; do
             ssh -i ~/.ssh/oss_ci -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=30 -o ServerAliveInterval=30 root@187.77.178.120
             status=$?
