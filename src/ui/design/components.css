@@ -232,7 +232,7 @@ img { max-width: 100%; display: block; }
   .oss-hero { grid-template-columns: 1fr; padding: var(--space-6); }
   .oss-hero h1 { font-size: var(--text-h1); }
   .oss-hero-visual { display: none; }
-  .oss-shop { grid-template-columns: 1fr; }
+  .oss-shop { grid-template-columns: minmax(0, 1fr); }
   .oss-cart { position: static; }
   .oss-header-row { flex-wrap: wrap; padding-block: var(--space-2); }
   .oss-header-search { order: 3; flex-basis: 100%; }

@@ -57,7 +57,7 @@
 .oss-portal-body { width: min(var(--content-max), 100% - 2 * var(--gutter)); margin-inline: auto; padding-block: var(--space-6) var(--space-12); display: grid; gap: var(--space-4); }
 
 @media (max-width: 860px) {
-  .oss-app { grid-template-columns: 1fr; }
+  .oss-app { grid-template-columns: minmax(0, 1fr); }
   .oss-sidebar { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--color-border); padding: var(--space-2); }
   .oss-sidebar-title { display: none; }
   .oss-sidebar button, .oss-sidebar a { white-space: nowrap; }
