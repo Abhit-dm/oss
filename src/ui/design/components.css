@@ -150,7 +150,7 @@ img { max-width: 100%; display: block; }
 .oss-category small { font-size: var(--text-caption); color: var(--color-text-muted); }
 
 /* ---------- Product cards ---------- */
-.oss-products { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-4); }
+.oss-products { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
 .oss-product {
   display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3);
   background: var(--color-surface); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); min-height: 100%;
@@ -235,6 +235,10 @@ img { max-width: 100%; display: block; }
   .oss-shop { grid-template-columns: 1fr; }
   .oss-cart { position: static; }
   .oss-header-row { flex-wrap: wrap; padding-block: var(--space-2); }
+  .oss-header-search { order: 3; flex-basis: 100%; }
+  .oss-header-actions { order: 2; margin-left: auto; }
+  .oss-products > * { min-width: 0; }
+  .oss-shop > * { min-width: 0; }
   .oss-subnav { display: none; }
   .oss-tabbar {
     position: fixed; bottom: 0; left: 0; right: 0; z-index: 60; height: var(--tab-bar-height);
