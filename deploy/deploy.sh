@@ -101,6 +101,13 @@ for file in nginx.conf locations.inc pm2.config.cjs deploy.sh backup.sh; do
   install -m "$mode" "$LIVE/deploy/$file" "$SITE/server/$file.new"
   mv -f "$SITE/server/$file.new" "$SITE/server/$file"
 done
+# Reload nginx only if the new configuration passes its test; the other sites on this server share nginx.
+if nginx -t > /tmp/oss-nginx-test.log 2>&1; then
+  systemctl reload nginx
+else
+  echo "nginx configuration test failed, nginx not reloaded:"
+  cat /tmp/oss-nginx-test.log
+fi
 if pm2 describe "$PM2_NAME" > /dev/null 2>&1; then
   pm2 restart "$PM2_NAME" --update-env > /dev/null
 else
