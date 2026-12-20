@@ -30,6 +30,7 @@ import { registerOrderHistoryRoutes } from "./order-history-routes.js";
 import { registerHotelOwnerRoutes } from "./hotel-owner-routes.js";
 import { notifyBusinessOwner, registerNotificationRoutes } from "./notifications.js";
 import { registerOrderFulfilmentRoutes } from "./order-fulfilment-routes.js";
+import { deliveryFeeFor, registerDeliveryPricingRoutes } from "./delivery-pricing.js";
 import {
   addOrderToRoute,
   assertPinCodeServiceable,
@@ -590,6 +591,7 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
     registerHotelOwnerRoutes(app, { database, authenticate });
     registerNotificationRoutes(app, { database, authenticate });
     registerOrderFulfilmentRoutes(app, { database, authenticate });
+    registerDeliveryPricingRoutes(app, { database, authenticate });
     registerBusinessRoutes(app, { database, authenticate });
     registerAdminConsoleRoutes(app, { database, authenticate });
     registerCatalogRoutes(app, { database, authenticate });
@@ -2137,8 +2139,8 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
       if(!user.roles.some((role)=>role.key==="customer")) throw new AuthError("ACCESS_DENIED",403,"Customer account required.");
       const body=z.object({businessId:z.string().uuid(),addressId:z.string().uuid(),paymentMethod:z.enum(["cod","online"]),couponCode:z.string().max(80).nullable().optional()}).strict().parse(request.body);
       const db=businessDatabase();
-      const address=await db.query<{pin_code:string;address_line1:string;address_line2:string|null;city:string;state:string}>(
-        "SELECT pin_code,address_line1,address_line2,city,state FROM customer_addresses WHERE id=$1 AND customer_id=$2",[body.addressId,user.id]);
+      const address=await db.query<{pin_code:string;address_line1:string;address_line2:string|null;city:string;state:string;latitude:string|null;longitude:string|null}>(
+        "SELECT pin_code,address_line1,address_line2,city,state,latitude,longitude FROM customer_addresses WHERE id=$1 AND customer_id=$2",[body.addressId,user.id]);
       if(!address.rowCount) throw new BusinessError("ACCESS_DENIED",403,"Delivery address not found.");
       await assertPinCodeServiceable(db,body.businessId,address.rows[0]!.pin_code);
       const deliveryAddress=[address.rows[0]!.address_line1,address.rows[0]!.address_line2,address.rows[0]!.city,address.rows[0]!.state,address.rows[0]!.pin_code]
@@ -2172,12 +2174,15 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
       const taxMinor=lineTaxes.reduce((sum,tax)=>sum+tax,0);
       // Orders on a business's own subdomain carry no platform fee. Orders on the OSS platform carry 3%, paid by the owner.
       const channel=isSubdomainHost(request.hostname)?"subdomain":"oss";
+      const customerRow=address.rows[0]!;
+      const deliveryFee=await deliveryFeeFor(db,{businessId:body.businessId,pinCode:customerRow.pin_code,
+        customer:customerRow.latitude!==null&&customerRow.longitude!==null?{latitude:Number(customerRow.latitude),longitude:Number(customerRow.longitude)}:null});
       const platformFeeMinor=channel==="oss"?Math.round(subtotal*PRODUCT_PLATFORM_FEE_PERCENT/100):0;
       const result=await db.transaction(async(executor)=>{
         const order=await executor.query<{id:string}>(
-          `INSERT INTO orders (business_id,customer_id,address_id,order_number,status,payment_status,subtotal_minor,tax_minor,payable_minor,coupon_code,discount_minor,channel,platform_fee_minor)
-           VALUES ($1,$2,$3,$4,'pending','pending',$5::bigint,$6::bigint,$5::bigint+$6::bigint-$7::bigint,$8,$7::bigint,$9,$10::bigint) RETURNING id`,
-          [body.businessId,user.id,body.addressId,orderNumber,subtotal,taxMinor,discountMinor,couponCode,channel,platformFeeMinor],
+          `INSERT INTO orders (business_id,customer_id,address_id,order_number,status,payment_status,subtotal_minor,tax_minor,payable_minor,coupon_code,discount_minor,channel,platform_fee_minor,delivery_fee_minor)
+           VALUES ($1,$2,$3,$4,'pending','pending',$5::bigint,$6::bigint,$5::bigint+$6::bigint-$7::bigint+$11::bigint,$8,$7::bigint,$9,$10::bigint,$11::bigint) RETURNING id`,
+          [body.businessId,user.id,body.addressId,orderNumber,subtotal,taxMinor,discountMinor,couponCode,channel,platformFeeMinor,deliveryFee],
         );
         if(couponCode&&discountMinor>0){
           const coupon=await executor.query<{id:string}>("SELECT id FROM crm_coupons WHERE code=$1",[couponCode]);
@@ -2203,7 +2208,7 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
         }
         await addOrderToRoute(executor,{
           businessId:body.businessId,orderId:order.rows[0]!.id,pinCode:address.rows[0]!.pin_code,
-          pickupAddress:pickup.rows[0]?.line??null,deliveryAddress,codMinor:body.paymentMethod==="cod"?subtotal+taxMinor:0,
+          pickupAddress:pickup.rows[0]?.line??null,deliveryAddress,codMinor:body.paymentMethod==="cod"?subtotal+taxMinor+deliveryFee:0,
         });
         await executor.query("DELETE FROM cart_items WHERE cart_id=$1",[cart.rows[0]!.id]);
         await notifyBusinessOwner(executor,body.businessId,{kind:"order.new",title:`New order ${orderNumber}`,body:`Cash on delivery: ₹${((subtotal+taxMinor-discountMinor)/100).toFixed(2)}`,link:"/business"});
