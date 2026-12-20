@@ -25,6 +25,7 @@ import { registerWishlistRoutes } from "./wishlist-routes.js";
 import { registerPlatformFeeRoutes } from "./platform-fee-routes.js";
 import { registerSubscriptionStatusRoutes } from "./subscription-status-routes.js";
 import { registerOnboardingRoutes } from "./onboarding-routes.js";
+import { registerServiceBookingRoutes } from "./service-booking-routes.js";
 import {
   addOrderToRoute,
   assertPinCodeServiceable,
@@ -580,6 +581,7 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
     registerPlatformFeeRoutes(app, { database, authenticate });
     registerSubscriptionStatusRoutes(app, { database, authenticate });
     registerOnboardingRoutes(app, { database, authenticate });
+    registerServiceBookingRoutes(app, { database, authenticate });
     registerBusinessRoutes(app, { database, authenticate });
     registerAdminConsoleRoutes(app, { database, authenticate });
     registerCatalogRoutes(app, { database, authenticate });
@@ -1252,13 +1254,14 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
       const start=new Date(body.startsAt);
       if(Number.isNaN(start.getTime()) || start.getTime()<=Date.now()) throw new BusinessError("INVALID_SLOT",422,"Appointment start must be in the future.");
       const end=new Date(start.getTime()+service.rows[0]!.duration_minutes*60_000);
-      const weekday=start.getUTCDay();
+      // Schedules are in India time, so the weekday and minutes are read at UTC+5:30.
+      const weekday=new Date(start.getTime()+330*60000).getUTCDay();
       const schedules=await db.query<{start_time:string;end_time:string;break_start:string|null;break_end:string|null}>(
         "SELECT start_time,end_time,break_start,break_end FROM service_schedules WHERE provider_id=$1 AND weekday=$2",
         [body.providerId,weekday],
       );
       if(!schedules.rowCount) throw new BusinessError("NO_AVAILABILITY",409,"Provider has no schedule for this day.");
-      const minutes=(date:Date)=>date.getUTCHours()*60+date.getUTCMinutes();
+      const minutes=(date:Date)=>{const ist=new Date(date.getTime()+330*60000);return ist.getUTCHours()*60+ist.getUTCMinutes();};
       const timeMinutes=(value:string)=>{const [h,m]=value.split(":").map(Number);return h!*60+m!;};
       const startMinute=minutes(start), endMinute=minutes(end);
       const fits=schedules.rows.some((schedule)=>{

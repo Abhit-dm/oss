@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { apiRequest, rupees } from "../../api/api-client";
-import { BusinessPicker, Feedback, Field, ModulePage, NoBusinessNotice, localToIso, rupeesToMinor, useAction, useOwnedBusinesses } from "./moduleKit";
+import { BusinessPicker, Feedback, Field, ModulePage, NoBusinessNotice, rupeesToMinor, useAction, useOwnedBusinesses } from "./moduleKit";
 
 type ServiceListing = { id: string; name: string; description: string | null; pricing_type: string; regular_price_minor: string | number | null; duration_minutes: number; business_name?: string };
 type OwnedService = { id: string; name: string; status: string; approval_status: string; pricing_type: string; duration_minutes: number };
 type Provider = { id: string; name: string; skills?: string[]; experience?: string | null; phone?: string | null };
+type Slot = { startsAt: string; endsAt: string; label: string };
 
 const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -33,10 +34,24 @@ function BookService() {
   const [serviceId, setServiceId] = useState("");
   const [providers, setProviders] = useState<Provider[]>([]);
   const [providerId, setProviderId] = useState("");
+  const [date, setDate] = useState("");
+  const [slots, setSlots] = useState<Slot[]>([]);
   const [startsAt, setStartsAt] = useState("");
   const [notes, setNotes] = useState("");
   const [loadError, setLoadError] = useState("");
   const action = useAction();
+
+  // Free times come from the server, so only a real, open slot can be booked.
+  useEffect(() => {
+    setStartsAt("");
+    setSlots([]);
+    if (!serviceId || !providerId || !date) return;
+    apiRequest<{ items: Slot[] }>(`/services/${serviceId}/slots?providerId=${providerId}&date=${date}`)
+      .then((data) => setSlots(data.items))
+      .catch((caught) => action.setError(caught instanceof Error ? caught.message : "Free times could not be loaded."));
+    // action is stable enough for this lookup; re-run only when the choice changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serviceId, providerId, date]);
 
   useEffect(() => {
     apiRequest<{ items: ServiceListing[] }>("/services")
@@ -62,10 +77,11 @@ function BookService() {
     void action.run(async () => {
       await apiRequest<{ id: string }>("/service-appointments", {
         method: "POST",
-        body: JSON.stringify({ serviceId, providerId, startsAt: localToIso(startsAt), notes: notes.trim() || null }),
+        body: JSON.stringify({ serviceId, providerId, startsAt, notes: notes.trim() || null }),
       });
       setStartsAt("");
       setNotes("");
+      setDate("");
       return "Appointment booked. The business will confirm it with you.";
     }, "The appointment could not be booked. Sign in and check the time.");
   }
@@ -100,10 +116,20 @@ function BookService() {
               </select>
             </Field>
           )}
-          <Field label="Date and time"><input className="oss-input" type="datetime-local" required value={startsAt} onChange={(event) => setStartsAt(event.target.value)} /></Field>
+          <Field label="Date (India time)"><input className="oss-input" type="date" required value={date} min={new Date().toISOString().slice(0, 10)} onChange={(event) => setDate(event.target.value)} /></Field>
+          {date && (
+            <div role="radiogroup" aria-label="Free times">
+              {slots.length === 0 && <p className="oss-muted">No free times on this day. Try another date.</p>}
+              {slots.map((slot) => (
+                <button key={slot.startsAt} type="button" className={startsAt === slot.startsAt ? "oss-btn oss-btn-primary" : "oss-btn oss-btn-outline"} aria-pressed={startsAt === slot.startsAt} onClick={() => setStartsAt(slot.startsAt)} style={{ margin: 4 }}>
+                  {slot.label}
+                </button>
+              ))}
+            </div>
+          )}
           <Field label="Notes (optional)"><input className="oss-input" value={notes} onChange={(event) => setNotes(event.target.value)} /></Field>
           <Feedback error={action.error} notice={action.notice} />
-          <button className="oss-btn oss-btn-primary" type="submit" disabled={action.busy || !providerId} style={{ justifySelf: "start" }}>{action.busy ? "Booking…" : "Book appointment"}</button>
+          <button className="oss-btn oss-btn-primary" type="submit" disabled={action.busy || !providerId || !startsAt} style={{ justifySelf: "start" }}>{action.busy ? "Booking…" : "Book appointment"}</button>
         </form>
       )}
     </section>
