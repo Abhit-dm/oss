@@ -63,7 +63,7 @@ function errorText(error: unknown): string {
   if (error.code === "OTP_EXPIRED") return "That code has expired. Request a new one.";
   if (error.code === "OTP_ALREADY_USED") return "That code was already used. Request a new one.";
   if (error.code === "OTP_ATTEMPTS_EXCEEDED") return "Too many incorrect attempts. Request a new code.";
-  if (error.code === "OTP_PROVIDER_UNAVAILABLE") return "Sign-in codes are not available right now. Please try again later.";
+  if (error.code === "OTP_PROVIDER_UNAVAILABLE") return "Mobile sign-in is not open for this number yet. Please try again later.";
   if (error.code === "RATE_LIMITED") {
     return error.retryAfterSeconds
       ? `Please wait ${error.retryAfterSeconds} seconds before trying again.`

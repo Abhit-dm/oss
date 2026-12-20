@@ -334,7 +334,7 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
 
   // Tells the web app which sign-in methods this deployment offers, so it never shows a button that cannot work.
   app.get("/api/v1/auth/methods", (_request, response) => {
-    response.json({ data: { password: true, codeSignIn: config.otpProvider === "development" } });
+    response.json({ data: { password: true, codeSignIn: config.otpProvider !== "disabled" } });
   });
 
   app.post("/api/v1/auth/password/login", async (request, response, next) => {

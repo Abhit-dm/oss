@@ -9,7 +9,7 @@ import type {
   SessionResult,
   VerifyChallengeResult,
 } from "./auth-types.js";
-import { DevelopmentOtpProvider, generateDevelopmentOtp, type OtpProvider } from "./otp-provider.js";
+import { DemoAllowlistOtpProvider, DevelopmentOtpProvider, generateDevelopmentOtp, generateProviderOtp, issuesFixedCodeFor, type OtpProvider } from "./otp-provider.js";
 import { verifyPassword } from "./password.js";
 import { AppError } from "./errors.js";
 
@@ -87,7 +87,7 @@ export class AuthService {
   ) {
     this.otpProvider = provider ?? (config.otpProvider === "development"
       ? new DevelopmentOtpProvider(config.environment)
-      : null);
+      : config.otpProvider === "demo-allowlist" ? new DemoAllowlistOtpProvider() : null);
   }
 
   async startOtp(input: {
@@ -107,8 +107,8 @@ export class AuthService {
     const now = new Date();
     const id = randomUUID();
     const provider = this.otpProvider;
-    const otp = provider && this.config.otpProvider === "development" ? generateDevelopmentOtp() : "";
-    if (!otp || !provider) throw new AuthError("OTP_PROVIDER_UNAVAILABLE", 503, "Code sign-in is turned off. Sign in with your phone and password.");
+    const otp = provider && issuesFixedCodeFor(this.config.otpProvider, phone) ? generateDevelopmentOtp() : "";
+    if (!otp || !provider) throw new AuthError("OTP_PROVIDER_UNAVAILABLE", 503, "Mobile sign-in is not open for this number yet. Please try again later.");
     const expiresAt = new Date(now.getTime() + this.config.otpTtlSeconds * 1000);
     const resendAfter = new Date(now.getTime() + this.config.otpResendCooldownSeconds * 1000);
     const requestIpHash = createHmac("sha256", this.config.otpHashSecret)
@@ -136,7 +136,7 @@ export class AuthService {
       challengeId: id,
       expiresAt: expiresAt.toISOString(),
       retryAfter: resendAfter.toISOString(),
-      ...(this.config.environment !== "production" && delivered?.testCode
+      ...((this.config.environment !== "production" || this.config.otpProvider === "demo-allowlist") && delivered?.testCode
         ? { testCode: delivered.testCode }
         : {}),
     };
@@ -247,7 +247,8 @@ export class AuthService {
     const now = new Date();
     const id = randomUUID();
     const challengeId = randomUUID();
-    const otp = generateDevelopmentOtp();
+    // Outside development a fixed code would let anyone accept the invitation, so the code is random.
+    const otp = this.config.otpProvider === "development" ? generateDevelopmentOtp() : generateProviderOtp();
     const expiresAt = new Date(now.getTime() + this.config.otpTtlSeconds * 1000);
     const resendAfter = new Date(now.getTime() + this.config.otpResendCooldownSeconds * 1000);
     const requestIpHash = createHmac("sha256", this.config.otpHashSecret).update(input.remoteAddress).digest("hex");
@@ -281,7 +282,7 @@ export class AuthService {
       challengeId,
       expiresAt: expiresAt.toISOString(),
       retryAfter: resendAfter.toISOString(),
-      ...(this.config.environment !== "production" && delivered?.testCode
+      ...((this.config.environment !== "production" || this.config.otpProvider === "demo-allowlist") && delivered?.testCode
         ? { testCode: delivered.testCode }
         : {}),
     };
@@ -333,7 +334,8 @@ export class AuthService {
     const phone = normalizePhone(input.phone);
     const now = new Date();
     const challengeId = randomUUID();
-    const otp = generateDevelopmentOtp();
+    // Outside development a fixed code would let anyone accept the invitation, so the code is random.
+    const otp = this.config.otpProvider === "development" ? generateDevelopmentOtp() : generateProviderOtp();
     const expiresAt = new Date(now.getTime() + this.config.otpTtlSeconds * 1000);
     const resendAfter = new Date(now.getTime() + this.config.otpResendCooldownSeconds * 1000);
     const requestIpHash = createHmac("sha256", this.config.otpHashSecret).update(input.remoteAddress).digest("hex");
@@ -370,7 +372,7 @@ export class AuthService {
       userId,
       challengeId,
       expiresAt: expiresAt.toISOString(),
-      ...(this.config.environment !== "production" && delivered?.testCode
+      ...((this.config.environment !== "production" || this.config.otpProvider === "demo-allowlist") && delivered?.testCode
         ? { testCode: delivered.testCode }
         : {}),
     };

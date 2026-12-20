@@ -24,8 +24,9 @@ export type AppConfig = {
   host: string;
   webOrigin: string;
   databaseUrl: string;
-  // "disabled" turns off OTP entirely (no code is ever issued); accounts sign in with a password.
-  otpProvider: "development" | "disabled";
+  // "disabled": no code is ever issued. "demo-allowlist": the fixed test code 1234 for demo accounts only.
+  // "development": fixed code 1234 for every number (never allowed in production).
+  otpProvider: "development" | "demo-allowlist" | "disabled";
   otpHashSecret: string;
   otpTtlSeconds: number;
   otpResendCooldownSeconds: number;
@@ -40,13 +41,13 @@ export type AppConfig = {
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = configSchema.parse(env);
   if (parsed.NODE_ENV === "production") {
-    // The development OTP provider issues the fixed code 1234, so production may only run with OTP disabled.
-    if (parsed.OTP_PROVIDER !== "disabled") {
-      throw new Error("Production requires OTP_PROVIDER=disabled until an approved SMS OTP adapter exists.");
+    // The development provider issues 1234 for any number, so production may only use disabled or the demo allowlist.
+    if (parsed.OTP_PROVIDER !== "disabled" && parsed.OTP_PROVIDER !== "demo-allowlist") {
+      throw new Error("Production requires OTP_PROVIDER=disabled or demo-allowlist until an approved SMS OTP adapter exists.");
     }
     if (!env.BANK_ENCRYPTION_KEY) throw new Error("Production requires an explicit BANK_ENCRYPTION_KEY.");
-  } else if (parsed.OTP_PROVIDER !== "development" && parsed.OTP_PROVIDER !== "disabled") {
-    throw new Error("Unsupported OTP_PROVIDER. Use development or disabled.");
+  } else if (!["development", "demo-allowlist", "disabled"].includes(parsed.OTP_PROVIDER)) {
+    throw new Error("Unsupported OTP_PROVIDER. Use development, demo-allowlist or disabled.");
   }
   return {
     environment: parsed.NODE_ENV,

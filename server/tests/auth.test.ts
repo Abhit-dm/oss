@@ -267,7 +267,7 @@ test("the controlled bootstrap creates one verified Super Admin and production r
         OTP_HASH_SECRET: "production-test-secret-must-never-be-used",
         BANK_ENCRYPTION_KEY: "production-bank-key-must-be-set-explicitly-0001",
       }),
-      /Production requires OTP_PROVIDER=disabled/,
+      /Production requires OTP_PROVIDER=disabled or demo-allowlist/,
     );
     assert.throws(
       () => loadConfig({
