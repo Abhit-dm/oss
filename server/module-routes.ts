@@ -2,7 +2,6 @@ import { randomBytes } from "node:crypto";
 import type { Express, NextFunction, Request, Response } from "express";
 import { z } from "zod";
 import { releaseExpiredHotelHolds } from "./hotel-holds.js";
-import { postAutoEntry, todayInIndia } from "./auto-journal.js";
 import type { Database } from "./database.js";
 import type { PublicUser } from "./auth-types.js";
 import { AuthError } from "./auth-service.js";
@@ -222,7 +221,7 @@ export function registerModuleRoutes(app: Express, { database, authenticate }: R
       const inserted = await executor.query<{ id: string }>(
         `INSERT INTO hotel_reservations (hotel_id, room_type_id, customer_id, reservation_number, check_in, check_out, adults, children, rooms,
            meal_plan, subtotal_minor, tax_minor, payable_minor, payment_status, status, primary_guest_name, special_requests)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,0,$11,'pending','confirmed',$12,$13) RETURNING id`,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,0,$11,'pending','pending_confirmation',$12,$13) RETURNING id`,
         [hold.hotel_id, hold.room_type_id, user.id, reservationNumber, hold.check_in, hold.check_out, hold.adults, hold.children,
           hold.rooms, hold.meal_plan, total, body.primaryGuestName, body.specialRequests ?? null],
       );
@@ -232,19 +231,8 @@ export function registerModuleRoutes(app: Express, { database, authenticate }: R
           [inserted.rows[0]!.id, night.stayDate, hold.rooms, night.roomPrice, night.mealPrice * hold.rooms],
         );
       }
-      const hotelOwner = await executor.query<{ business_id: string }>("SELECT business_id FROM hotels WHERE id = $1", [hold.hotel_id]);
-      await postAutoEntry(executor, {
-        businessId: hotelOwner.rows[0]!.business_id,
-        key: `hotel:${reservationNumber}`,
-        description: `Hotel reservation ${reservationNumber}`,
-        entryDate: todayInIndia(),
-        lines: [
-          { account: "receivable", debitMinor: total },
-          { account: "hotelIncome", creditMinor: total },
-        ],
-      });
       await executor.query("UPDATE hotel_room_holds SET status = 'converted' WHERE id = $1", [hold.id]);
-      return { reservationId: inserted.rows[0]!.id, reservationNumber, payableMinor: total, status: "confirmed" };
+      return { reservationId: inserted.rows[0]!.id, reservationNumber, payableMinor: total, status: "pending_confirmation" };
     });
     response.status(201).json({ data: reservation });
   }));

@@ -203,11 +203,11 @@ function ConfirmReservation({ holdToken }: { holdToken: string }) {
         body: JSON.stringify({ primaryGuestName: guestName.trim(), specialRequests: requests.trim() || null }),
       });
       setConfirmed(data);
-      return `Reservation ${data.reservationNumber} is confirmed. Total ${rupees(data.payableMinor)}, payable at the hotel.`;
+      return `Reservation ${data.reservationNumber} is sent to the hotel. The hotel will confirm it. Total ${rupees(data.payableMinor)}, payable at the hotel.`;
     }, "The reservation could not be confirmed. The hold may have expired; hold the rooms again.");
   }
 
-  if (confirmed) return <Feedback notice={`Reservation ${confirmed.reservationNumber} is confirmed.`} />;
+  if (confirmed) return <Feedback notice={`Reservation ${confirmed.reservationNumber} is waiting for the hotel to confirm.`} />;
 
   return (
     <form onSubmit={confirm} className="oss-form-grid" style={{ width: "100%", marginTop: "var(--space-3)", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
@@ -531,18 +531,53 @@ function DateSettings({ roomTypeId, roomTypes, onChangeRoom }: { roomTypeId: str
 function OwnerReservations({ businessId }: { businessId: string }) {
   const [items, setItems] = useState<Reservation[]>([]);
   const [error, setError] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
 
-  useEffect(() => {
+  function load() {
     apiRequest<{ items: Reservation[] }>(`/hotels/reservations?businessId=${businessId}`)
       .then((data) => { setItems(data.items); setError(""); })
       .catch((caught) => setError(caught instanceof Error ? caught.message : "Reservations could not be loaded."));
+  }
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [businessId]);
+
+  async function decide(reservationId: string, decision: "confirm" | "reject") {
+    setBusyId(reservationId);
+    setError("");
+    try {
+      await apiRequest(`/hotel-reservations/${reservationId}/${decision}`, { method: "POST" });
+      load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The reservation could not be updated.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const pending = items.filter((item) => item.status === "pending_confirmation");
 
   return (
     <section className="oss-card" style={{ padding: "var(--space-6)", marginTop: "var(--space-5)" }}>
       <h3 style={{ fontSize: "var(--text-h3)", marginBottom: "var(--space-4)" }}>Reservations</h3>
       <Feedback error={error} />
       {!items.length && !error && <p className="oss-muted">No reservations yet.</p>}
+      {pending.length > 0 && (
+        <div style={{ display: "grid", gap: "var(--space-2)", marginBottom: "var(--space-4)" }}>
+          <strong>Waiting for your confirmation</strong>
+          {pending.map((item) => (
+            <div key={item.id} className="oss-card" style={{ padding: "var(--space-3)", display: "flex", justifyContent: "space-between", gap: "var(--space-3)", flexWrap: "wrap" }}>
+              <span>{item.reservation_number} · {item.room_name} · {item.check_in} to {item.check_out} · {item.rooms} room(s)</span>
+              <span style={{ display: "flex", gap: "var(--space-2)" }}>
+                <button type="button" className="oss-btn oss-btn-primary" disabled={busyId === item.id} onClick={() => void decide(item.id, "confirm")}>Confirm</button>
+                <button type="button" className="oss-btn oss-btn-ghost" disabled={busyId === item.id} onClick={() => void decide(item.id, "reject")}>Reject</button>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
       {items.length > 0 && <ReservationTable rows={items} />}
     </section>
   );
