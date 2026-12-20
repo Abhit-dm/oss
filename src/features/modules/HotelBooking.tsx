@@ -14,6 +14,14 @@ import {
 type Hotel = { id: string; name: string; city: string | null; property_type: string; business_name?: string };
 type RoomType = { id: string; name: string; capacity_adults: number; capacity_children: number; bed_type: string | null; total_rooms: number };
 type OwnedHotel = { id: string; name: string; city: string | null; status: string };
+const hotelStatusLabels: Record<string, string> = {
+  draft: "Draft",
+  submitted: "Waiting for OSS approval",
+  approved: "Live",
+  active: "Live",
+  rejected: "Not approved",
+  suspended: "Suspended",
+};
 
 const mealPlans = [
   { value: "room_only", label: "Room only" },
@@ -288,6 +296,16 @@ function HotelOwner({ businessId }: { businessId: string }) {
     void load();
   }, [businessId]);
 
+  async function sendForApproval(id: string) {
+    setLoadError("");
+    try {
+      await apiRequest<void>(`/hotels/${id}/submit`, { method: "POST" });
+      await load();
+    } catch (caught) {
+      setLoadError(caught instanceof Error ? caught.message : "The hotel could not be sent for approval.");
+    }
+  }
+
   return (
     <>
       <Feedback error={loadError} />
@@ -297,9 +315,12 @@ function HotelOwner({ businessId }: { businessId: string }) {
           <h3 style={{ fontSize: "var(--text-h3)", marginBottom: "var(--space-4)" }}>Your hotels</h3>
           {!hotels.length && <p className="oss-muted">No hotels yet. New hotels wait for approval before customers can see them.</p>}
           {hotels.map((hotel) => (
-            <p key={hotel.id}>
+            <p key={hotel.id} style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap", alignItems: "center" }}>
               <button className="oss-btn oss-btn-ghost" type="button" onClick={() => setHotelId(hotel.id)} aria-pressed={hotelId === hotel.id}>{hotel.name}</button>
-              <span className="oss-muted"> · {hotel.city ?? "—"} · {hotel.status}</span>
+              <span className="oss-muted">{hotel.city ?? "—"} · {hotelStatusLabels[hotel.status] ?? hotel.status}</span>
+              {(hotel.status === "draft" || hotel.status === "rejected") && (
+                <button className="oss-btn oss-btn-outline" type="button" onClick={() => void sendForApproval(hotel.id)}>Send for approval</button>
+              )}
             </p>
           ))}
         </section>

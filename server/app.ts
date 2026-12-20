@@ -15,8 +15,10 @@ import { registerBusinessRoutes } from "./business-routes.js";
 import { registerAdminConsoleRoutes } from "./admin-console-routes.js";
 import { registerCatalogRoutes } from "./catalog-routes.js";
 import { registerModuleRoutes } from "./module-routes.js";
-import { couponDiscountFor } from "./coupon-service.js";
+import { registerListingApprovalRoutes } from "./listing-approvals.js";
+import { allocateDiscount, couponDiscountFor } from "./coupon-service.js";
 import { releaseExpiredHotelHolds } from "./hotel-holds.js";
+import { postAutoEntry, todayInIndia } from "./auto-journal.js";
 import { registerSiteRoutes } from "./site-routes.js";
 import { registerCustomerRoutes } from "./customer-routes.js";
 import {
@@ -566,6 +568,7 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
     registerAdminConsoleRoutes(app, { database, authenticate });
     registerCatalogRoutes(app, { database, authenticate });
     registerModuleRoutes(app, { database, authenticate });
+    registerListingApprovalRoutes(app, { database, authenticate });
     registerSiteRoutes(app, { database, authenticate });
   }
 
@@ -1152,7 +1155,7 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
         const result=await businessDatabase().query("SELECT * FROM services WHERE business_id=$1 ORDER BY name",[businessId]);
         response.json({data:{items:result.rows}});
       }else{
-        const result=await businessDatabase().query("SELECT s.*,b.name AS business_name FROM services s JOIN businesses b ON b.id=s.business_id WHERE s.status='active' ORDER BY s.name");
+        const result=await businessDatabase().query("SELECT s.*,b.name AS business_name FROM services s JOIN businesses b ON b.id=s.business_id WHERE s.status='active' AND s.approval_status='approved' ORDER BY s.name");
         response.json({data:{items:result.rows}});
       }
     }catch(error){next(error);}
@@ -1464,6 +1467,11 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
           "INSERT INTO bus_bookings (schedule_id,customer_id,operator_id,booking_number,status,payment_status,subtotal_minor,payable_minor) VALUES ($1,$2,$3,$4,'pending','pending',$5,$5) RETURNING id",
           [scheduleId,user.id,schedule.rows[0]!.operator_id,bookingNumber,subtotal],
         );
+        const operatorBusiness=await executor.query<{business_id:string}>("SELECT business_id FROM bus_operators WHERE id=$1",[schedule.rows[0]!.operator_id]);
+        await postAutoEntry(executor,{businessId:operatorBusiness.rows[0]!.business_id,key:`bus:${bookingNumber}`,description:`Bus booking ${bookingNumber}`,entryDate:todayInIndia(),lines:[
+          {account:"receivable",debitMinor:subtotal},
+          {account:"busIncome",creditMinor:subtotal},
+        ]});
         for(const passenger of body.passengers){
           const hold=holds.rows.find((item)=>item.seat_id===passenger.seatId);
           if(!hold) throw new BusinessError("INVALID_BOOKING",422,"Passenger seat is not included in the held seats.");
@@ -1812,6 +1820,7 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
       const owned=await businessDatabase().query<{owner_user_id:string}>("SELECT owner_user_id FROM businesses WHERE id=$1",[body.businessId]);
       if(!owned.rowCount||String(owned.rows[0]!.owner_user_id)!==String(user.id)) throw new BusinessError("ACCESS_DENIED",403,"You do not own this business.");
       const taxable=Math.max(0,body.subtotalMinor-body.discountMinor-body.cashbackMinor);
+      if(body.grandTotalMinor!==taxable+body.cgstMinor+body.sgstMinor+body.igstMinor+body.additionalChargesMinor) throw new BusinessError("INVALID_INVOICE_TOTAL",422,"The invoice total does not add up. Check the amounts and GST."); 
       const taxSnapshot={taxPercent:body.taxPercent,cgstMinor:body.cgstMinor,sgstMinor:body.sgstMinor,igstMinor:body.igstMinor,calculatedAt:new Date().toISOString()};
       const result=await businessDatabase().query<{id:string}>(
         `INSERT INTO customer_invoices
@@ -1819,6 +1828,11 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
         [body.businessId,body.customerId??null,body.sourceType,body.sourceReference,body.invoiceNumber,body.subtotalMinor,body.discountMinor,body.cashbackMinor,taxable,body.cgstMinor,body.sgstMinor,body.igstMinor,body.additionalChargesMinor,body.grandTotalMinor,JSON.stringify(taxSnapshot)],
       );
+      await postAutoEntry(businessDatabase(),{businessId:body.businessId,key:`invoice:${result.rows[0]!.id}`,description:`Invoice ${body.invoiceNumber}`,entryDate:todayInIndia(),lines:[
+        {account:"receivable",debitMinor:body.grandTotalMinor},
+        {account:"serviceIncome",creditMinor:taxable+body.additionalChargesMinor},
+        {account:"gstPayable",creditMinor:body.cgstMinor+body.sgstMinor+body.igstMinor},
+      ]});
       response.status(201).json({data:{id:result.rows[0]!.id,status:"unpaid"}});
     }catch(error){next(error);}
   });
@@ -2109,10 +2123,13 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
       // A variant's own price wins over the product price; sale price applies to the product price only.
       const unitPriceOf=(item:{variant_price:number|null;sale_price_minor:number|null;regular_price_minor:number})=>Number(item.variant_price??item.sale_price_minor??item.regular_price_minor);
       const subtotal=items.rows.reduce((sum,item)=>sum+unitPriceOf(item)*item.quantity,0);
-      const taxMinor=items.rows.reduce((sum,item)=>sum+Math.round(unitPriceOf(item)*item.quantity*Number(item.tax_percent)/100),0);
       const orderNumber=`OSS-${Date.now()}-${Math.floor(Math.random()*1000)}`;
       const couponCode=body.couponCode?.trim().toUpperCase()||null;
       const discountMinor=couponCode?await couponDiscountFor(db,{code:couponCode,businessId:body.businessId,customerId:user.id,subtotalMinor:subtotal}):0;
+      // GST is charged on what the customer pays after the coupon, so each line's share of the discount comes off before its tax.
+      const lineDiscounts=allocateDiscount(items.rows.map((item)=>unitPriceOf(item)*item.quantity),discountMinor);
+      const lineTaxes=items.rows.map((item,index)=>Math.round((unitPriceOf(item)*item.quantity-lineDiscounts[index]!)*Number(item.tax_percent)/100));
+      const taxMinor=lineTaxes.reduce((sum,tax)=>sum+tax,0);
       const result=await db.transaction(async(executor)=>{
         const order=await executor.query<{id:string}>(
           `INSERT INTO orders (business_id,customer_id,address_id,order_number,status,payment_status,subtotal_minor,tax_minor,payable_minor,coupon_code,discount_minor)
@@ -2126,9 +2143,9 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
             [coupon.rows[0]!.id,user.id,orderNumber,discountMinor],
           );
         }
-        for(const item of items.rows){
+        for(const [index,item] of items.rows.entries()){
           const price=unitPriceOf(item);
-          const itemTax=Math.round(price*item.quantity*Number(item.tax_percent)/100);
+          const itemTax=lineTaxes[index]!;
           await executor.query(
             "INSERT INTO order_items(order_id,product_id,variant_id,product_name,sku,unit_price_minor,quantity,tax_minor,line_total_minor) SELECT $1,$2,$3,p.name,p.sku,$4::bigint,$5::integer,$6::bigint,$4::bigint*$5::integer FROM products p WHERE p.id=$2",
             [order.rows[0]!.id,item.product_id,item.variant_id,price,item.quantity,itemTax],
@@ -2438,6 +2455,23 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
       await businessDatabase().transaction(async(executor)=>{
         await executor.query("UPDATE delivery_assignments SET status=$2,delivered_at=CASE WHEN $2='delivered' THEN now() ELSE delivered_at END,updated_at=now() WHERE id=$1",[request.params.assignmentId,body.status]);
         await executor.query("INSERT INTO delivery_status_history (assignment_id,from_status,to_status,changed_by,note) VALUES ($1,$2,$3,$4,$5)",[request.params.assignmentId,assignment.rows[0]!.status,body.status,user.id,body.note??null]);
+        if(body.status==="delivered"){
+          // Cash on delivery is collected at the door, so the order is paid when it is delivered.
+          const order=await executor.query<{business_id:string;order_number:string;subtotal_minor:string;discount_minor:string;tax_minor:string;payable_minor:string}>(
+            `UPDATE orders SET status='delivered',payment_status='paid'
+             WHERE id=(SELECT order_id FROM delivery_assignments WHERE id=$1) AND status<>'delivered'
+             RETURNING business_id,order_number,subtotal_minor,discount_minor,tax_minor,payable_minor`,
+            [request.params.assignmentId],
+          );
+          if(order.rowCount){
+            const row=order.rows[0]!;
+            await postAutoEntry(executor,{businessId:row.business_id,key:`order:${row.order_number}`,description:`Order ${row.order_number} delivered`,entryDate:todayInIndia(),lines:[
+              {account:"cash",debitMinor:Number(row.payable_minor)},
+              {account:"shopSales",creditMinor:Number(row.subtotal_minor)-Number(row.discount_minor)},
+              {account:"gstPayable",creditMinor:Number(row.tax_minor)},
+            ]});
+          }
+        }
         if(isTerminalAssignmentStatus(body.status)){
           await releaseAgentIfIdle(executor,profile.rows[0]!.id);
           const route=await executor.query<{route_id:string|null}>("SELECT route_id FROM delivery_assignments WHERE id=$1",[request.params.assignmentId]);

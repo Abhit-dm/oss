@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { errorMessage } from "../../api/api-client";
+import { apiRequest, errorMessage } from "../../api/api-client";
 import { adminApi, type AdminBusiness, type PendingDeliveryProfile } from "../../api/portal-api";
 import { StateMessage } from "../../ui/StateMessage";
 
@@ -11,7 +11,76 @@ export function ApprovalsQueue() {
     <div className="oss-admin-stack">
       <DeliveryApprovals />
       <BusinessApprovals />
+      <ListingApprovals />
     </div>
+  );
+}
+
+type PendingListings = {
+  services: { id: string; name: string; pricing_type: string; duration_minutes: number; business_name: string }[];
+  hotels: { id: string; name: string; city: string | null; property_type: string; business_name: string }[];
+};
+
+/** Services and hotels that owners have sent in. Customers see them only after approval. */
+export function ListingApprovals() {
+  const [pending, setPending] = useState<PendingListings>({ services: [], hotels: [] });
+  const [error, setError] = useState("");
+  const [busyId, setBusyId] = useState("");
+
+  async function load() {
+    try {
+      setPending(await apiRequest<PendingListings>("/admin/listings/pending"));
+      setError("");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Listings could not be loaded.");
+    }
+  }
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  async function decide(kind: "services" | "hotels", id: string, decision: "approve" | "reject") {
+    setBusyId(id);
+    setError("");
+    try {
+      await apiRequest<void>(`/admin/${kind === "services" ? "services" : "hotels"}/${id}/decision`, {
+        method: "POST",
+        body: JSON.stringify({ decision }),
+      });
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The decision could not be saved.");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  const empty = !pending.services.length && !pending.hotels.length;
+  return (
+    <section className="oss-card" style={{ padding: "var(--space-6)" }}>
+      <h3 style={{ fontSize: "var(--text-h3)", marginBottom: "var(--space-4)" }}>Services and hotels</h3>
+      {error && <p className="oss-alert oss-alert-error" role="alert">{error}</p>}
+      {empty && !error && <p className="oss-muted">Nothing is waiting for review.</p>}
+      {pending.services.map((service) => (
+        <div key={service.id} style={{ display: "flex", justifyContent: "space-between", gap: "var(--space-3)", flexWrap: "wrap", alignItems: "center", padding: "var(--space-3) 0", borderTop: "1px solid var(--color-border)" }}>
+          <span>Service: <strong>{service.name}</strong> · {service.business_name} · {service.duration_minutes} min</span>
+          <span style={{ display: "flex", gap: "var(--space-2)" }}>
+            <button className="oss-btn oss-btn-primary" type="button" disabled={busyId === service.id} onClick={() => void decide("services", service.id, "approve")}>Approve</button>
+            <button className="oss-btn oss-btn-outline" type="button" disabled={busyId === service.id} onClick={() => void decide("services", service.id, "reject")}>Reject</button>
+          </span>
+        </div>
+      ))}
+      {pending.hotels.map((hotel) => (
+        <div key={hotel.id} style={{ display: "flex", justifyContent: "space-between", gap: "var(--space-3)", flexWrap: "wrap", alignItems: "center", padding: "var(--space-3) 0", borderTop: "1px solid var(--color-border)" }}>
+          <span>Hotel: <strong>{hotel.name}</strong> · {hotel.business_name} · {hotel.city ?? "—"} · {hotel.property_type}</span>
+          <span style={{ display: "flex", gap: "var(--space-2)" }}>
+            <button className="oss-btn oss-btn-primary" type="button" disabled={busyId === hotel.id} onClick={() => void decide("hotels", hotel.id, "approve")}>Approve</button>
+            <button className="oss-btn oss-btn-outline" type="button" disabled={busyId === hotel.id} onClick={() => void decide("hotels", hotel.id, "reject")}>Reject</button>
+          </span>
+        </div>
+      ))}
+    </section>
   );
 }
 

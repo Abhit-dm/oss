@@ -63,10 +63,29 @@ export async function couponDiscountFor(
     if (mine.rows[0]!.n >= coupon.per_customer_limit) throw new BusinessError("COUPON_CUSTOMER_LIMIT", 409, "You have already used this coupon.");
   }
 
+  // One use per customer per calendar day (IST). The use counts even if the order is later cancelled.
+  const usedToday = await database.query<{ n: number }>(
+    `SELECT COUNT(*)::int AS n FROM crm_coupon_redemptions
+     WHERE coupon_id = $1 AND customer_id = $2
+       AND (created_at AT TIME ZONE 'Asia/Kolkata')::date = (now() AT TIME ZONE 'Asia/Kolkata')::date`,
+    [coupon.id, input.customerId],
+  );
+  if (usedToday.rows[0]!.n > 0) throw new BusinessError("COUPON_USED_TODAY", 409, "You have already used this coupon today.");
+
   const value = Number(coupon.discount_value);
   let discount = coupon.discount_type === "percent"
     ? Math.floor((input.subtotalMinor * value) / 100)
     : value;
   if (coupon.max_discount_minor !== null) discount = Math.min(discount, Number(coupon.max_discount_minor));
   return Math.max(0, Math.min(discount, input.subtotalMinor));
+}
+
+/** Splits an order-level discount across its lines in proportion to each line's value. The rounding remainder goes to the last line. */
+export function allocateDiscount(lineSubtotals: number[], discountMinor: number): number[] {
+  const total = lineSubtotals.reduce((sum, value) => sum + value, 0);
+  if (total <= 0 || discountMinor <= 0) return lineSubtotals.map(() => 0);
+  const shares = lineSubtotals.map((value) => Math.floor((discountMinor * value) / total));
+  const remainder = discountMinor - shares.reduce((sum, share) => sum + share, 0);
+  if (shares.length) shares[shares.length - 1] = shares[shares.length - 1]! + remainder;
+  return shares;
 }

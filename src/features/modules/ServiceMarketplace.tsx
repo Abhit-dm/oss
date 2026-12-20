@@ -3,7 +3,7 @@ import { apiRequest, rupees } from "../../api/api-client";
 import { BusinessPicker, Feedback, Field, ModulePage, NoBusinessNotice, localToIso, rupeesToMinor, useAction, useOwnedBusinesses } from "./moduleKit";
 
 type ServiceListing = { id: string; name: string; description: string | null; pricing_type: string; regular_price_minor: string | number | null; duration_minutes: number; business_name?: string };
-type OwnedService = { id: string; name: string; status: string; pricing_type: string; duration_minutes: number };
+type OwnedService = { id: string; name: string; status: string; approval_status: string; pricing_type: string; duration_minutes: number };
 type Provider = { id: string; name: string; skills?: string[]; experience?: string | null; phone?: string | null };
 
 const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -183,7 +183,7 @@ function AddService({ businessId, services, onChanged }: { businessId: string; s
     void update.run(async () => {
       await apiRequest<void>(`/services/${serviceId}/status`, { method: "PATCH", body: JSON.stringify({ status }) });
       await onChanged();
-      return "Service updated.";
+      return "Done. New services go live once OSS has approved them.";
     }, "The service status could not be changed.");
   }
 
@@ -193,11 +193,15 @@ function AddService({ businessId, services, onChanged }: { businessId: string; s
       {services.map((service) => (
         <div key={service.id} style={{ display: "flex", justifyContent: "space-between", gap: "var(--space-3)", alignItems: "center", padding: "var(--space-2) 0", borderTop: "1px solid var(--color-border)" }}>
           <span>{service.name} · {service.duration_minutes} min</span>
-          <select className="oss-input" aria-label={`Status of ${service.name}`} value={service.status} disabled={update.busy} onChange={(event) => setStatus(service.id, event.target.value)} style={{ width: 150 }}>
-            <option value="draft">Draft</option>
-            <option value="active">Live for customers</option>
-            <option value="inactive">Paused</option>
-          </select>
+          <span style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
+            {service.approval_status === "pending" && <span className="oss-pill">Awaiting OSS approval</span>}
+            {service.approval_status === "rejected" && <span className="oss-pill oss-pill-danger">Not approved</span>}
+            <select className="oss-input" aria-label={`Status of ${service.name}`} value={service.status} disabled={update.busy} onChange={(event) => setStatus(service.id, event.target.value)} style={{ width: 190 }}>
+              <option value="draft">Draft</option>
+              <option value="active">{service.approval_status === "approved" ? "Live for customers" : "Request to go live"}</option>
+              <option value="inactive">Paused</option>
+            </select>
+          </span>
         </div>
       ))}
       <Feedback error={update.error} notice={update.notice} />

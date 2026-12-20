@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { Express, NextFunction, Request, Response } from "express";
 import { z } from "zod";
 import { releaseExpiredHotelHolds } from "./hotel-holds.js";
+import { postAutoEntry, todayInIndia } from "./auto-journal.js";
 import type { Database } from "./database.js";
 import type { PublicUser } from "./auth-types.js";
 import { AuthError } from "./auth-service.js";
@@ -120,11 +121,35 @@ export function registerModuleRoutes(app: Express, { database, authenticate }: R
     );
     if (!service.rowCount) throw new BusinessError("NOT_FOUND", 404, "Service not found.");
     if (String(service.rows[0]!.owner_user_id) !== user.id) throw new AuthError("ACCESS_DENIED", 403, "You do not own this service.");
-    await database.query("UPDATE services SET status = $2, updated_at = now() WHERE id = $1", [request.params.serviceId, body.status]);
+    const current = await database.query<{ approval_status: string }>("SELECT approval_status FROM services WHERE id = $1", [request.params.serviceId]);
+    if (body.status === "active" && current.rows[0]!.approval_status !== "approved") {
+      // A new service waits for OSS approval before it goes live. Once approved, pausing and resuming needs no review.
+      await database.query("UPDATE services SET approval_status = 'pending', updated_at = now() WHERE id = $1", [request.params.serviceId]);
+    } else {
+      await database.query("UPDATE services SET status = $2, updated_at = now() WHERE id = $1", [request.params.serviceId, body.status]);
+    }
     response.status(204).end();
   }));
 
   // Tenant coupons: the owner's own tenant, or any tenant for super admin.
+  // Owner stops a coupon. It stays usable until the end of today (IST), then closes.
+  app.patch("/api/v1/crm/coupons/:couponId/stop", handle(async (request, response, user) => {
+    const coupon = await database.query<{ tenant_id: string | null }>("SELECT tenant_id FROM crm_coupons WHERE id = $1", [request.params.couponId]);
+    if (!coupon.rowCount) throw new BusinessError("NOT_FOUND", 404, "Coupon not found.");
+    const tenantId = coupon.rows[0]!.tenant_id;
+    if (!user.roles.some((role) => role.key === "super_admin") && !(tenantId && user.roles.some((role) => role.tenantId === tenantId))) {
+      throw new AuthError("ACCESS_DENIED", 403, "You do not manage this coupon.");
+    }
+    await database.query(
+      `UPDATE crm_coupons
+       SET expires_at = LEAST(COALESCE(expires_at, 'infinity'::timestamptz),
+             (date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') + interval '1 day') AT TIME ZONE 'Asia/Kolkata' - interval '1 second')
+       WHERE id = $1`,
+      [request.params.couponId],
+    );
+    response.status(204).end();
+  }));
+
   app.get("/api/v1/crm/coupons", handle(async (request, response, user) => {
     const tenantId = queryString(request, "tenantId") ?? "";
     if (!/^[0-9a-f-]{36}$/i.test(tenantId)) throw new BusinessError("VALIDATION_FAILED", 422, "tenantId is required.");
@@ -205,6 +230,17 @@ export function registerModuleRoutes(app: Express, { database, authenticate }: R
           [inserted.rows[0]!.id, night.stayDate, hold.rooms, night.roomPrice, night.mealPrice * hold.rooms],
         );
       }
+      const hotelOwner = await executor.query<{ business_id: string }>("SELECT business_id FROM hotels WHERE id = $1", [hold.hotel_id]);
+      await postAutoEntry(executor, {
+        businessId: hotelOwner.rows[0]!.business_id,
+        key: `hotel:${reservationNumber}`,
+        description: `Hotel reservation ${reservationNumber}`,
+        entryDate: todayInIndia(),
+        lines: [
+          { account: "receivable", debitMinor: total },
+          { account: "hotelIncome", creditMinor: total },
+        ],
+      });
       await executor.query("UPDATE hotel_room_holds SET status = 'converted' WHERE id = $1", [hold.id]);
       return { reservationId: inserted.rows[0]!.id, reservationNumber, payableMinor: total, status: "confirmed" };
     });

@@ -162,6 +162,15 @@ function CouponsPanel() {
       .catch(() => setTenantId(null));
   }, []);
 
+  async function stopCoupon(coupon: Coupon) {
+    if (!window.confirm(`Stop ${coupon.code}? It stays usable until the end of today, then closes.`)) return;
+    void action.run(async () => {
+      await apiRequest<void>(`/crm/coupons/${coupon.id}/stop`, { method: "PATCH" });
+      if (tenantId) await load(tenantId);
+      return `${coupon.code} will close at the end of today.`;
+    }, "The coupon could not be stopped.");
+  }
+
   async function load(id: string) {
     try {
       const data = await apiRequest<{ items: Coupon[] }>(`/crm/coupons?tenantId=${id}`);
@@ -212,7 +221,7 @@ function CouponsPanel() {
       {coupons.length > 0 && (
         <div className="oss-table-wrap" style={{ marginBottom: "var(--space-5)" }}>
           <table className="oss-table">
-            <thead><tr><th>Code</th><th>Offer</th><th>Min. order</th><th>Expires</th><th>Used</th><th>Status</th></tr></thead>
+            <thead><tr><th>Code</th><th>Offer</th><th>Min. order</th><th>Expires</th><th>Used</th><th>Status</th><th /></tr></thead>
             <tbody>
               {coupons.map((coupon) => (
                 <tr key={coupon.id}>
@@ -222,6 +231,7 @@ function CouponsPanel() {
                   <td>{coupon.expires_at ? formatDateTime(coupon.expires_at) : "No end date"}</td>
                   <td>{coupon.redemptions}{coupon.usage_limit ? ` of ${coupon.usage_limit}` : ""}</td>
                   <td style={{ textTransform: "capitalize" }}>{coupon.status}</td>
+                  <td>{coupon.status === "active" && <button className="oss-btn oss-btn-ghost" type="button" disabled={action.busy} onClick={() => void stopCoupon(coupon)}>Stop</button>}</td>
                 </tr>
               ))}
             </tbody>
