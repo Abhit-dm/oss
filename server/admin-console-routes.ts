@@ -121,6 +121,76 @@ export function registerAdminConsoleRoutes(app: Express, { database, authenticat
     }
   });
 
+  // Changing a role keeps the account; the old staff role is revoked and the new one granted.
+  app.patch("/api/v1/admin/staff/:userId/role", async (request, response, next) => {
+    try {
+      const user = await authenticate(request);
+      requireRole(user, ["super_admin"]);
+      const body = z.object({ roleKey: z.enum(STAFF_ROLE_KEYS) }).strict().parse(request.body);
+      const targetId = request.params.userId!;
+      if (targetId === user.id) throw new BusinessError("VALIDATION_FAILED", 422, "You cannot change your own role.");
+      await database.transaction(async (tx) => {
+        const target = await tx.query(
+          `SELECT 1 FROM users u WHERE u.id = $1 AND EXISTS (
+             SELECT 1 FROM user_role_assignments a JOIN roles r ON r.id = a.role_id
+             WHERE a.user_id = u.id AND a.revoked_at IS NULL AND r.role_key = ANY($2::text[]))`,
+          [targetId, STAFF_ROLE_KEYS],
+        );
+        if (!target.rowCount) throw new BusinessError("NOT_FOUND", 404, "Staff account not found.");
+        await tx.query(
+          `UPDATE user_role_assignments SET revoked_at = now()
+           WHERE user_id = $1 AND tenant_id IS NULL AND revoked_at IS NULL
+             AND role_id IN (SELECT id FROM roles WHERE role_key = ANY($2::text[]))`,
+          [targetId, STAFF_ROLE_KEYS],
+        );
+        const granted = await tx.query(
+          `INSERT INTO user_role_assignments (user_id, role_id, tenant_id, granted_by)
+           SELECT $1, r.id, NULL, $2 FROM roles r WHERE r.role_key = $3`,
+          [targetId, user.id, body.roleKey],
+        );
+        if (!granted.rowCount) throw new BusinessError("VALIDATION_FAILED", 422, "That staff role is not configured.");
+        await tx.query(
+          "INSERT INTO platform_audit_logs (actor_id, action, target_type, target_id, new_value, reason) VALUES ($1, 'staff.role_changed', 'user', $2, $3::jsonb, NULL)",
+          [user.id, targetId, JSON.stringify({ roleKey: body.roleKey })],
+        );
+      });
+      response.status(204).end();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Removing access disables the account and revokes its staff roles. The record is kept, because
+  // audit entries and approvals point at it, so nothing is hard-deleted.
+  app.post("/api/v1/admin/staff/:userId/remove-access", async (request, response, next) => {
+    try {
+      const user = await authenticate(request);
+      requireRole(user, ["super_admin"]);
+      const targetId = request.params.userId!;
+      if (targetId === user.id) throw new BusinessError("VALIDATION_FAILED", 422, "You cannot remove your own access.");
+      await database.transaction(async (tx) => {
+        const updated = await tx.query(
+          "UPDATE users SET status = 'disabled', updated_at = now() WHERE id = $1 AND EXISTS (SELECT 1 FROM user_role_assignments a JOIN roles r ON r.id = a.role_id WHERE a.user_id = users.id AND a.revoked_at IS NULL AND r.role_key = ANY($2::text[])) RETURNING id",
+          [targetId, STAFF_ROLE_KEYS],
+        );
+        if (!updated.rowCount) throw new BusinessError("NOT_FOUND", 404, "Staff account not found.");
+        await tx.query(
+          `UPDATE user_role_assignments SET revoked_at = now()
+           WHERE user_id = $1 AND tenant_id IS NULL AND revoked_at IS NULL
+             AND role_id IN (SELECT id FROM roles WHERE role_key = ANY($2::text[]))`,
+          [targetId, STAFF_ROLE_KEYS],
+        );
+        await tx.query(
+          "INSERT INTO platform_audit_logs (actor_id, action, target_type, target_id, reason) VALUES ($1, 'staff.access_removed', 'user', $2, NULL)",
+          [user.id, targetId],
+        );
+      });
+      response.status(204).end();
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.get("/api/v1/admin/customers", async (request, response, next) => {
     try {
       requireRole(await authenticate(request), ["super_admin", "oss_employee"]);

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { errorMessage, rupees } from "../../api/api-client";
 import { businessApi, type Product } from "../../api/portal-api";
+import { ProductMedia } from "./ProductMedia";
 
 type ProductStatus = "draft" | "active" | "inactive" | "archived";
 
@@ -22,6 +23,7 @@ const statusTone: Record<string, string> = {
 export function ProductsPanel({ businessId }: { businessId: string }) {
   const [products, setProducts] = useState<Product[] | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [mediaId, setMediaId] = useState<string | null>(null);
   const hiddenStatus: ProductStatus = "inactive";
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -36,6 +38,7 @@ export function ProductsPanel({ businessId }: { businessId: string }) {
 
   useEffect(() => {
     setEditingId(null);
+    setMediaId(null);
     void refresh();
   }, [businessId]);
 
@@ -84,6 +87,8 @@ export function ProductsPanel({ businessId }: { businessId: string }) {
         regularPriceMinor: Math.round(Number(form.get("price")) * 100),
         taxPercent: Number(form.get("tax") || 0),
         description: String(form.get("description")).trim() || null,
+        stockQuantity: Math.max(0, Math.round(Number(form.get("stock") || 0))),
+        lowStockThreshold: Math.max(0, Math.round(Number(form.get("lowStock") || 0))),
       },
       "Product saved.",
     );
@@ -130,6 +135,7 @@ export function ProductsPanel({ businessId }: { businessId: string }) {
                 <th>SKU</th>
                 <th className="num">Price</th>
                 <th className="num">GST</th>
+                <th className="num">Stock</th>
                 <th>Status</th>
                 <th aria-label="Actions" />
               </tr>
@@ -140,6 +146,9 @@ export function ProductsPanel({ businessId }: { businessId: string }) {
                   key={product.id}
                   product={product}
                   editing={editingId === product.id}
+                  mediaOpen={mediaId === product.id}
+                  businessId={businessId}
+                  onMedia={() => setMediaId(mediaId === product.id ? null : product.id)}
                   onEdit={() => setEditingId(editingId === product.id ? null : product.id)}
                   onSaveEdit={(event) => void saveEdit(event, product)}
                   onToggle={() => void update(product, { status: product.status === "active" ? hiddenStatus : "active" }, product.status === "active" ? "Product hidden from the shop." : "Product is live in the shop.")}
@@ -156,14 +165,20 @@ export function ProductsPanel({ businessId }: { businessId: string }) {
 
 function ProductRow({
   product,
+  businessId,
   editing,
+  mediaOpen,
+  onMedia,
   onEdit,
   onSaveEdit,
   onToggle,
   onArchive,
 }: {
   product: Product;
+  businessId: string;
   editing: boolean;
+  mediaOpen: boolean;
+  onMedia: () => void;
   onEdit: () => void;
   onSaveEdit: (event: FormEvent<HTMLFormElement>) => void;
   onToggle: () => void;
@@ -177,10 +192,17 @@ function ProductRow({
         <td className="oss-muted">{product.sku ?? "—"}</td>
         <td className="num">{rupees(product.regular_price_minor)}</td>
         <td className="num">{product.tax_percent ?? 0}%</td>
+        <td className="num">
+          <span className={Number(product.stock_quantity ?? 0) <= Number(product.low_stock_threshold ?? 0) ? "oss-stock-low" : ""}>
+            {product.stock_quantity ?? 0}
+          </span>
+          {Number(product.stock_quantity ?? 0) <= Number(product.low_stock_threshold ?? 0) && <div className="oss-muted">Low stock</div>}
+        </td>
         <td><span className={statusTone[product.status] ?? "oss-pill"}>{statusLabel[product.status] ?? product.status}</span></td>
         <td>
           <div className="oss-actions">
             <button type="button" className="oss-link" onClick={onEdit}>{editing ? "Close" : "Edit"}</button>
+            <button type="button" className="oss-link" aria-expanded={mediaOpen} onClick={onMedia}>{mediaOpen ? "Close photos" : "Photos & variants"}</button>
             {product.status !== "archived" && (
               <button type="button" className="oss-link" onClick={onToggle}>
                 {product.status === "active" ? "Hide" : "Publish"}
@@ -196,14 +218,23 @@ function ProductRow({
       </tr>
       {editing && (
         <tr>
-          <td colSpan={6}>
+          <td colSpan={7}>
             <form className="oss-form-grid" onSubmit={onSaveEdit}>
               <label className="oss-field">Name<input name="name" defaultValue={product.name} required /></label>
               <label className="oss-field">Price (₹)<input name="price" type="number" min="0" step="0.01" defaultValue={price} required /></label>
               <label className="oss-field">GST %<input name="tax" type="number" min="0" max="100" step="0.01" defaultValue={product.tax_percent ?? 0} /></label>
+              <label className="oss-field">Stock<input name="stock" type="number" min="0" step="1" defaultValue={product.stock_quantity ?? 0} /></label>
+              <label className="oss-field">Warn me below<input name="lowStock" type="number" min="0" step="1" defaultValue={product.low_stock_threshold ?? 5} /></label>
               <label className="oss-field oss-wide">Description<textarea name="description" rows={2} defaultValue={product.description ?? ""} /></label>
               <button type="submit" className="oss-btn oss-btn-primary">Save changes</button>
             </form>
+          </td>
+        </tr>
+      )}
+      {mediaOpen && (
+        <tr>
+          <td colSpan={7}>
+            <ProductMedia businessId={businessId} productId={product.id} productName={product.name} />
           </td>
         </tr>
       )}

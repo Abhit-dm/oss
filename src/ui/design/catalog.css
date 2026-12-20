@@ -1,0 +1,28 @@
+/* Product photos, variants and stock for business owners, plus the customer tracking page. */
+
+.oss-media { display: grid; gap: var(--space-6); padding: var(--space-4) 0; }
+.oss-media-section { display: grid; gap: var(--space-3); }
+.oss-media-section h3 { margin: 0; font-size: var(--text-body); }
+.oss-media-grid { display: flex; gap: var(--space-3); flex-wrap: wrap; align-items: flex-start; }
+.oss-media-photo { margin: 0; display: grid; gap: 4px; justify-items: start; width: 120px; }
+.oss-media-photo img { width: 120px; height: 120px; object-fit: cover; border-radius: var(--radius-md); border: 1px solid var(--color-border); background: var(--color-surface-muted); }
+.oss-media-upload { cursor: pointer; width: fit-content; }
+.oss-media-upload:focus-within { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.oss-media-stock { width: 96px; min-height: 36px; text-align: right; }
+.oss-stock-low { color: var(--color-error); font-weight: 700; }
+
+/* Shop tiles show the first photo when a product has one. */
+.oss-product-media img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
+
+/* Customer order tracking */
+.oss-track { display: grid; gap: var(--space-5); grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: start; }
+.oss-track-map { width: 100%; height: 360px; border-radius: var(--radius-md); border: 1px solid var(--color-border); overflow: hidden; background: var(--color-surface-muted); }
+.oss-track-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.oss-track-steps li { display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-small); color: var(--color-text-muted); }
+.oss-track-steps li.done { color: var(--color-text); font-weight: 600; }
+.oss-track-steps li.done::before { content: "✓"; color: var(--color-success); font-weight: 700; }
+.oss-track-steps li:not(.done)::before { content: "○"; color: var(--color-border); }
+@media (max-width: 899px) {
+  .oss-track { grid-template-columns: minmax(0, 1fr); }
+  .oss-track-map { height: 280px; }
+}

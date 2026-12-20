@@ -13,6 +13,7 @@ import { AuthError, AuthService, hasPermission } from "./auth-service.js";
 import { AppError } from "./errors.js";
 import { registerBusinessRoutes } from "./business-routes.js";
 import { registerAdminConsoleRoutes } from "./admin-console-routes.js";
+import { registerCatalogRoutes } from "./catalog-routes.js";
 import { registerSiteRoutes } from "./site-routes.js";
 import { registerCustomerRoutes } from "./customer-routes.js";
 import {
@@ -560,6 +561,7 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
     registerCustomerRoutes(app, { database, authenticate });
     registerBusinessRoutes(app, { database, authenticate });
     registerAdminConsoleRoutes(app, { database, authenticate });
+    registerCatalogRoutes(app, { database, authenticate });
     registerSiteRoutes(app, { database, authenticate });
   }
 
@@ -752,7 +754,7 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
       );
       if (!owned.rowCount) throw new BusinessError("ACCESS_DENIED",403,"You do not own this business.");
       const result = await businessDatabase().query(
-        "SELECT id,name,slug,sku,description,regular_price_minor,sale_price_minor,tax_percent,status,featured,created_at FROM products WHERE business_id=$1 ORDER BY created_at DESC",
+        "SELECT id,name,slug,sku,description,regular_price_minor,sale_price_minor,tax_percent,status,featured,stock_quantity,low_stock_threshold,(SELECT pi.id FROM product_images pi WHERE pi.product_id=products.id AND pi.content IS NOT NULL ORDER BY pi.sort_order,pi.created_at LIMIT 1) AS image_id,created_at FROM products WHERE business_id=$1 ORDER BY created_at DESC",
         [request.params.businessId],
       );
       response.json({ data:{items:result.rows} });
@@ -796,10 +798,10 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
       const user=await authenticatedUser(request,auth,config);
       requireBusinessOwner(user);
       const body=z.record(z.string(),z.unknown()).parse(request.body);
-      const allowed=new Set(["name","description","sku","regularPriceMinor","salePriceMinor","taxPercent","status","featured","specifications","tags"]);
+      const allowed=new Set(["name","description","sku","regularPriceMinor","salePriceMinor","taxPercent","status","featured","specifications","tags","stockQuantity","lowStockThreshold"]);
       const fields=Object.keys(body).filter((key)=>allowed.has(key));
       if(!fields.length) throw new BusinessError("VALIDATION_FAILED",422,"No supported product fields were supplied.");
-      const columns:Record<string,string>={name:"name",description:"description",sku:"sku",regularPriceMinor:"regular_price_minor",salePriceMinor:"sale_price_minor",taxPercent:"tax_percent",status:"status",featured:"featured",specifications:"specifications",tags:"tags"};
+      const columns:Record<string,string>={name:"name",description:"description",sku:"sku",regularPriceMinor:"regular_price_minor",salePriceMinor:"sale_price_minor",taxPercent:"tax_percent",status:"status",featured:"featured",specifications:"specifications",tags:"tags",stockQuantity:"stock_quantity",lowStockThreshold:"low_stock_threshold"};
       const db=businessDatabase();
       const owned=await db.query(
         "SELECT p.id FROM products p JOIN businesses b ON b.id=p.business_id WHERE p.id=$1 AND p.business_id=$2 AND b.owner_user_id=$3",
@@ -927,7 +929,8 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
       const search=typeof request.query.search==="string"?`%${request.query.search}%`:null;
       const pinCode=typeof request.query.pinCode==="string"&&/^[0-9]{6}$/.test(request.query.pinCode)?request.query.pinCode:null;
       const result=await businessDatabase().query(
-        `SELECT p.id,p.business_id,p.name,p.slug,p.description,p.sku,p.regular_price_minor,p.sale_price_minor,p.tax_percent,p.status,p.featured,b.name AS business_name
+        `SELECT p.id,p.business_id,p.name,p.slug,p.description,p.sku,p.regular_price_minor,p.sale_price_minor,p.tax_percent,p.status,p.featured,b.name AS business_name,
+                (SELECT pi.id FROM product_images pi WHERE pi.product_id=p.id AND pi.content IS NOT NULL ORDER BY pi.sort_order,pi.created_at LIMIT 1) AS image_id
          FROM products p JOIN businesses b ON b.id=p.business_id
          WHERE p.status='active' AND ($1::text IS NULL OR p.name ILIKE $1 OR p.description ILIKE $1)
            AND ($2::text IS NULL OR EXISTS (

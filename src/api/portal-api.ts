@@ -53,6 +53,19 @@ export type Product = {
   tax_percent?: Money;
   status: string;
   business_name?: string;
+  stock_quantity?: number;
+  low_stock_threshold?: number;
+  image_id?: string | null;
+};
+
+export type ProductVariant = {
+  id: string;
+  name: string;
+  sku: string | null;
+  attributes: Record<string, unknown>;
+  price_minor: Money | null;
+  stock_quantity: number;
+  active: boolean;
 };
 
 export type MyBusiness = {
@@ -166,7 +179,42 @@ export const marketplaceApi = {
     apiRequest<{ items: Product[] }>(pinCode ? `/marketplace/products?pinCode=${encodeURIComponent(pinCode)}` : "/marketplace/products"),
 };
 
+export type OrderTracking = {
+  orderNumber: string;
+  orderStatus: string;
+  deliveryStatus: string | null;
+  driverFirstName: string | null;
+  location: { latitude: number; longitude: number; capturedAt: string } | null;
+};
+
+export const trackingApi = {
+  order: (orderId: string) => apiRequest<OrderTracking>(`/orders/${orderId}/tracking`),
+};
+
 export const businessApi = {
+  productImages: (businessId: string, productId: string) =>
+    apiRequest<{ items: { id: string; sort_order: number }[] }>(`/businesses/${businessId}/products/${productId}/images`),
+  uploadProductImage: async (businessId: string, productId: string, file: File) => {
+    // Uploads send a file, so this call builds its own body rather than using apiRequest's JSON default.
+    const form = new FormData();
+    form.append("image", file);
+    const response = await fetch(`/api/v1/businesses/${businessId}/products/${productId}/images`, {
+      method: "POST",
+      body: form,
+      credentials: "same-origin",
+    });
+    const body = (await response.json().catch(() => ({}))) as { detail?: string; title?: string };
+    if (!response.ok) throw new Error(body.detail ?? body.title ?? "The photo could not be uploaded.");
+    return body;
+  },
+  deleteProductImage: (businessId: string, productId: string, imageId: string) =>
+    apiRequest<void>(`/businesses/${businessId}/products/${productId}/images/${imageId}`, { method: "DELETE" }),
+  productVariants: (businessId: string, productId: string) =>
+    apiRequest<{ items: ProductVariant[] }>(`/businesses/${businessId}/products/${productId}/variants`),
+  createVariant: (businessId: string, productId: string, input: { name: string; sku?: string | null; priceMinor?: number | null; stockQuantity: number }) =>
+    apiRequest<{ id: string }>(`/businesses/${businessId}/products/${productId}/variants`, { method: "POST", body: JSON.stringify(input) }),
+  updateVariant: (businessId: string, productId: string, variantId: string, input: Record<string, unknown>) =>
+    apiRequest<void>(`/businesses/${businessId}/products/${productId}/variants/${variantId}`, { method: "PATCH", body: JSON.stringify(input) }),
   mine: () => apiRequest<MyBusiness[]>("/business/registrations"),
   products: (businessId: string) => apiRequest<{ items: Product[] }>(`/businesses/${businessId}/products`),
   createProduct: (businessId: string, input: { name: string; sku?: string | null; description?: string | null; regularPriceMinor: number; salePriceMinor?: number | null; taxPercent?: number; status?: string }) =>
@@ -228,6 +276,10 @@ export const adminApi = {
     apiRequest<{ id: string }>("/admin/staff", { method: "POST", body: JSON.stringify(input) }),
   resetStaffPassword: (userId: string, password: string) =>
     apiRequest<void>(`/admin/staff/${userId}/password`, { method: "PATCH", body: JSON.stringify({ password }) }),
+  changeStaffRole: (userId: string, roleKey: string) =>
+    apiRequest<void>(`/admin/staff/${userId}/role`, { method: "PATCH", body: JSON.stringify({ roleKey }) }),
+  removeStaffAccess: (userId: string) =>
+    apiRequest<void>(`/admin/staff/${userId}/remove-access`, { method: "POST" }),
   setUserStatus: (userId: string, status: "active" | "suspended" | "disabled") =>
     apiRequest<void>(`/admin/users/${userId}/status`, { method: "PATCH", body: JSON.stringify({ status }) }),
   customers: (search?: string) =>

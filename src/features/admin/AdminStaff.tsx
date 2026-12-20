@@ -42,6 +42,31 @@ export function StaffAccounts() {
     void refresh();
   }, []);
 
+  async function removeAccess(row: StaffRow) {
+    if (!window.confirm(`Remove ${row.full_name}'s access? They will be signed out of staff tools and their account is disabled. The record is kept for the audit log.`)) return;
+    setError("");
+    setNotice("");
+    try {
+      await adminApi.removeStaffAccess(row.id);
+      setNotice(`${row.full_name}'s access has been removed.`);
+      await refresh();
+    } catch (caught) {
+      setError(errorMessage(caught, "Could not remove access."));
+    }
+  }
+
+  async function changeRole(row: StaffRow, roleKey: string) {
+    setError("");
+    setNotice("");
+    try {
+      await adminApi.changeStaffRole(row.id, roleKey);
+      setNotice(`${row.full_name} now has the ${roleLabel[roleKey] ?? roleKey} role.`);
+      await refresh();
+    } catch (caught) {
+      setError(errorMessage(caught, "Could not change the role."));
+    }
+  }
+
   async function toggleStatus(row: StaffRow) {
     const next = row.status === "active" ? "suspended" : "active";
     if (next === "suspended" && !window.confirm(`Suspend ${row.full_name}? They will not be able to sign in.`)) return;
@@ -84,7 +109,15 @@ export function StaffAccounts() {
               </thead>
               <tbody>
                 {staff.map((row) => (
-                  <StaffTableRow key={row.id} row={row} onToggleStatus={() => void toggleStatus(row)} onMessage={setNotice} onError={setError} />
+                  <StaffTableRow
+                    key={row.id}
+                    row={row}
+                    onToggleStatus={() => void toggleStatus(row)}
+                    onChangeRole={(roleKey) => void changeRole(row, roleKey)}
+                    onRemoveAccess={() => void removeAccess(row)}
+                    onMessage={setNotice}
+                    onError={setError}
+                  />
                 ))}
               </tbody>
             </table>
@@ -98,11 +131,15 @@ export function StaffAccounts() {
 function StaffTableRow({
   row,
   onToggleStatus,
+  onChangeRole,
+  onRemoveAccess,
   onMessage,
   onError,
 }: {
   row: StaffRow;
   onToggleStatus: () => void;
+  onChangeRole: (roleKey: string) => void;
+  onRemoveAccess: () => void;
   onMessage: (message: string) => void;
   onError: (message: string) => void;
 }) {
@@ -131,7 +168,12 @@ function StaffTableRow({
       <tr>
         <td><strong>{row.full_name}</strong>{row.email ? <div className="oss-muted">{row.email}</div> : null}</td>
         <td>{row.phone}</td>
-        <td>{row.roles.map((role) => roleLabel[role] ?? role).join(", ")}</td>
+        <td>
+          <label className="oss-sr-only" htmlFor={`role-${row.id}`}>Role for {row.full_name}</label>
+          <select id={`role-${row.id}`} className="oss-input oss-admin-role" value={row.roles[0] ?? "oss_employee"} onChange={(event) => onChangeRole(event.target.value)}>
+            {staffRoles.map((role) => <option key={role.key} value={role.key}>{role.label}</option>)}
+          </select>
+        </td>
         <td><span className={`oss-pill ${row.status === "active" ? "oss-pill-cod" : "oss-pill-danger"}`}>{row.status}</span></td>
         <td>{formatDate(row.password_set_at)}</td>
         <td className="num">
@@ -141,6 +183,9 @@ function StaffTableRow({
             </button>
             <button type="button" className="oss-btn oss-btn-ghost" onClick={onToggleStatus}>
               {row.status === "active" ? "Suspend" : "Reactivate"}
+            </button>
+            <button type="button" className="oss-btn oss-btn-ghost oss-danger-text" onClick={onRemoveAccess}>
+              Remove access
             </button>
           </div>
         </td>

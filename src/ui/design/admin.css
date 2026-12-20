@@ -60,3 +60,6 @@
   .oss-kpi strong { font-size: 22px; }
   .oss-kpi { padding: var(--space-4); }
 }
+
+.oss-admin-role { min-height: 36px; width: 160px; }
+.oss-danger-text { color: var(--color-error); }

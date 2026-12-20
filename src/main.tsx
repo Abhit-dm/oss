@@ -7,12 +7,14 @@ import "./ui/design/components.css";
 import "./ui/design/layouts.css";
 import "./ui/design/auth.css";
 import "./ui/design/admin.css";
+import "./ui/design/catalog.css";
 import { HomePage } from "./features/home/HomePage";
 import { ProtectedPortal } from "./features/auth/AuthExperience";
 import { SignInPage, StaffSignInPage } from "./features/auth/AuthPages";
 import { BusinessRegistrationGate } from "./features/business/BusinessRegistration";
 import { BusinessDashboardPage } from "./features/business/BusinessDashboard";
 import { ShopPage } from "./features/shop/ShopPage";
+import { TrackOrderPage } from "./features/shop/TrackOrderPage";
 import { DeliveryPage } from "./features/delivery/DeliveryPage";
 import { AdminPortalPage } from "./features/admin/AdminPortal";
 import { AffiliatePortalPage } from "./features/affiliate/AffiliatePortal";
@@ -40,6 +42,7 @@ const pages: Record<string, React.ReactElement> = {
   "/register-business": <BusinessRegistrationGate />,
   "/business": <BusinessDashboardPage />,
   "/shop": <ShopPage />,
+  "/track": <TrackOrderPage />,
   "/transport": <DeliveryPage />,
   "/delivery": <DeliveryPage />,
   "/admin": <AdminPortalPage />,

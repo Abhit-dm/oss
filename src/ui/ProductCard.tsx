@@ -3,8 +3,8 @@ import { rupees } from "../api/api-client";
 import type { Product } from "../api/portal-api";
 
 /**
- * Product tile used on the homepage and in the shop. Products have no photos
- * yet, so the tile shows the first letter of the name, labelled for screen readers.
+ * Product tile used on the homepage and in the shop. Shows the first photo when the product has one,
+ * otherwise the first letter of the name.
  */
 export function ProductCard({
   product,
@@ -22,8 +22,10 @@ export function ProductCard({
 
   return (
     <article className="oss-product">
-      <div className="oss-product-media" role="img" aria-label={`${product.name} (no photo yet)`}>
-        {product.name.slice(0, 1).toUpperCase()}
+      <div className="oss-product-media" role={product.image_id ? undefined : "img"} aria-label={product.image_id ? undefined : `${product.name} (no photo yet)`}>
+        {product.image_id
+          ? <img src={`/api/v1/product-images/${product.image_id}`} alt={product.name} loading="lazy" />
+          : product.name.slice(0, 1).toUpperCase()}
       </div>
       <div className="oss-product-body">
         <h3>{product.name}</h3>

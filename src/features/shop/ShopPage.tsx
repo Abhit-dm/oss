@@ -256,7 +256,7 @@ function CartPanel({
         {!orders.length && <p className="oss-muted" style={{ fontSize: "var(--text-small)" }}>No orders yet.</p>}
         {orders.slice(0, 5).map((order) => (
           <div key={order.id} style={{ display: "flex", justifyContent: "space-between", fontSize: "var(--text-small)" }}>
-            <span>{order.order_number} · {order.status}</span>
+            <span>{order.order_number} · {order.status} · <a href={`/track?order=${order.id}`}>Track</a></span>
             <strong>{rupees(order.payable_minor)}</strong>
           </div>
         ))}
