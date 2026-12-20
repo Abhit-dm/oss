@@ -26,6 +26,7 @@ export function HotelBookingPage() {
   const owned = useOwnedBusinesses();
   return (
     <ModulePage title="Hotel booking" lead="Find rooms in a city and hold them for your dates, or list your own hotel.">
+      <MyReservations />
       <FindRooms />
       <section style={{ marginTop: "var(--space-8)" }} aria-labelledby="hotel-owner-heading">
         <h2 id="hotel-owner-heading" style={{ fontSize: "var(--text-h2)", marginBottom: "var(--space-4)" }}>Manage your hotel</h2>
@@ -133,13 +134,14 @@ function HoldForm({ roomTypeId }: { roomTypeId: string }) {
   const [adults, setAdults] = useState("2");
   const [children, setChildren] = useState("0");
   const [mealPlan, setMealPlan] = useState("room_only");
+  const [holdToken, setHoldToken] = useState<string | null>(null);
   const action = useAction();
 
   function hold(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void action.run(async () => {
       if (new Date(checkOut) <= new Date(checkIn)) throw new Error("Check-out must be after check-in.");
-      const data = await apiRequest<{ subtotalMinor: number; expiresInSeconds: number }>(`/hotel-room-types/${roomTypeId}/holds`, {
+      const data = await apiRequest<{ holdToken: string; subtotalMinor: number; expiresInSeconds: number }>(`/hotel-room-types/${roomTypeId}/holds`, {
         method: "POST",
         body: JSON.stringify({
           checkIn,
@@ -150,27 +152,119 @@ function HoldForm({ roomTypeId }: { roomTypeId: string }) {
           mealPlan,
         }),
       });
+      setHoldToken(data.holdToken);
       return `Rooms held for ${Math.round(data.expiresInSeconds / 60)} minutes. Estimated total ${rupees(data.subtotalMinor)}.`;
     }, "These rooms are not available for those dates.");
   }
 
   return (
-    <form onSubmit={hold} className="oss-form-grid" style={{ width: "100%", marginTop: "var(--space-3)", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
-      <Field label="Check in"><input className="oss-input" type="date" required value={checkIn} onChange={(event) => setCheckIn(event.target.value)} /></Field>
-      <Field label="Check out"><input className="oss-input" type="date" required value={checkOut} onChange={(event) => setCheckOut(event.target.value)} /></Field>
-      <Field label="Rooms"><input className="oss-input" inputMode="numeric" value={rooms} onChange={(event) => setRooms(event.target.value)} /></Field>
-      <Field label="Adults"><input className="oss-input" inputMode="numeric" value={adults} onChange={(event) => setAdults(event.target.value)} /></Field>
-      <Field label="Children"><input className="oss-input" inputMode="numeric" value={children} onChange={(event) => setChildren(event.target.value)} /></Field>
-      <Field label="Meals">
-        <select className="oss-input" value={mealPlan} onChange={(event) => setMealPlan(event.target.value)}>
-          {mealPlans.map((plan) => <option key={plan.value} value={plan.value}>{plan.label}</option>)}
-        </select>
-      </Field>
+    <>
+      <form onSubmit={hold} className="oss-form-grid" style={{ width: "100%", marginTop: "var(--space-3)", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
+        <Field label="Check in"><input className="oss-input" type="date" required value={checkIn} onChange={(event) => setCheckIn(event.target.value)} /></Field>
+        <Field label="Check out"><input className="oss-input" type="date" required value={checkOut} onChange={(event) => setCheckOut(event.target.value)} /></Field>
+        <Field label="Rooms"><input className="oss-input" inputMode="numeric" value={rooms} onChange={(event) => setRooms(event.target.value)} /></Field>
+        <Field label="Adults"><input className="oss-input" inputMode="numeric" value={adults} onChange={(event) => setAdults(event.target.value)} /></Field>
+        <Field label="Children"><input className="oss-input" inputMode="numeric" value={children} onChange={(event) => setChildren(event.target.value)} /></Field>
+        <Field label="Meals">
+          <select className="oss-input" value={mealPlan} onChange={(event) => setMealPlan(event.target.value)}>
+            {mealPlans.map((plan) => <option key={plan.value} value={plan.value}>{plan.label}</option>)}
+          </select>
+        </Field>
+        <div style={{ gridColumn: "1 / -1" }}>
+          <Feedback error={action.error} notice={action.notice} />
+          <button className="oss-btn oss-btn-primary" type="submit" disabled={action.busy}>{action.busy ? "Holding…" : "Hold these rooms"}</button>
+        </div>
+      </form>
+      {holdToken && <ConfirmReservation holdToken={holdToken} />}
+    </>
+  );
+}
+
+/** Turns a live hold into a reservation. Payment is settled at the hotel until online payment is set up. */
+function ConfirmReservation({ holdToken }: { holdToken: string }) {
+  const [guestName, setGuestName] = useState("");
+  const [requests, setRequests] = useState("");
+  const [confirmed, setConfirmed] = useState<{ reservationNumber: string; payableMinor: number } | null>(null);
+  const action = useAction();
+
+  function confirm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void action.run(async () => {
+      const data = await apiRequest<{ reservationNumber: string; payableMinor: number }>(`/hotel-holds/${holdToken}/confirm`, {
+        method: "POST",
+        body: JSON.stringify({ primaryGuestName: guestName.trim(), specialRequests: requests.trim() || null }),
+      });
+      setConfirmed(data);
+      return `Reservation ${data.reservationNumber} is confirmed. Total ${rupees(data.payableMinor)}, payable at the hotel.`;
+    }, "The reservation could not be confirmed. The hold may have expired; hold the rooms again.");
+  }
+
+  if (confirmed) return <Feedback notice={`Reservation ${confirmed.reservationNumber} is confirmed.`} />;
+
+  return (
+    <form onSubmit={confirm} className="oss-form-grid" style={{ width: "100%", marginTop: "var(--space-3)", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
+      <Field label="Guest name"><input className="oss-input" required value={guestName} onChange={(event) => setGuestName(event.target.value)} /></Field>
+      <Field label="Special requests (optional)"><input className="oss-input" value={requests} onChange={(event) => setRequests(event.target.value)} /></Field>
       <div style={{ gridColumn: "1 / -1" }}>
         <Feedback error={action.error} notice={action.notice} />
-        <button className="oss-btn oss-btn-primary" type="submit" disabled={action.busy}>{action.busy ? "Holding…" : "Hold these rooms"}</button>
+        <button className="oss-btn oss-btn-primary" type="submit" disabled={action.busy}>{action.busy ? "Confirming…" : "Confirm reservation"}</button>
       </div>
     </form>
+  );
+}
+
+type Reservation = {
+  id: string;
+  reservation_number: string;
+  hotel_name: string;
+  room_name: string;
+  check_in: string;
+  check_out: string;
+  rooms: number;
+  payable_minor: string | number;
+  status: string;
+  primary_guest_name?: string;
+};
+
+/** The signed-in customer's reservations. Hidden when nobody is signed in. */
+function MyReservations() {
+  const [items, setItems] = useState<Reservation[] | null>(null);
+
+  useEffect(() => {
+    apiRequest<{ items: Reservation[] }>("/hotel-reservations")
+      .then((data) => setItems(data.items))
+      .catch(() => setItems(null));
+  }, []);
+
+  if (!items?.length) return null;
+  return (
+    <section className="oss-card" style={{ padding: "var(--space-6)", marginBottom: "var(--space-6)" }}>
+      <h2 style={{ fontSize: "var(--text-h3)", marginBottom: "var(--space-4)" }}>Your hotel bookings</h2>
+      <ReservationTable rows={items} />
+    </section>
+  );
+}
+
+function ReservationTable({ rows }: { rows: Reservation[] }) {
+  return (
+    <div className="oss-table-wrap">
+      <table className="oss-table">
+        <thead><tr><th>Reference</th><th>Hotel</th><th>Room</th><th>Stay</th><th>Rooms</th><th>Total</th><th>Status</th></tr></thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.id}>
+              <td>{row.reservation_number}</td>
+              <td>{row.hotel_name}</td>
+              <td>{row.room_name}</td>
+              <td>{row.check_in} → {row.check_out}</td>
+              <td>{row.rooms}</td>
+              <td>{rupees(row.payable_minor)}</td>
+              <td style={{ textTransform: "capitalize" }}>{row.status.replace(/_/g, " ")}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -211,6 +305,7 @@ function HotelOwner({ businessId }: { businessId: string }) {
         </section>
       </div>
       {hotelId && <RoomTypeManager hotelId={hotelId} />}
+      <OwnerReservations businessId={businessId} />
     </>
   );
 }
@@ -408,6 +503,26 @@ function DateSettings({ roomTypeId, roomTypes, onChangeRoom }: { roomTypeId: str
         <Feedback error={rates.error} notice={rates.notice} />
         <button className="oss-btn oss-btn-primary" type="submit" disabled={rates.busy || !stayDate} style={{ justifySelf: "start" }}>Save price</button>
       </form>
+    </section>
+  );
+}
+
+function OwnerReservations({ businessId }: { businessId: string }) {
+  const [items, setItems] = useState<Reservation[]>([]);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    apiRequest<{ items: Reservation[] }>(`/hotels/reservations?businessId=${businessId}`)
+      .then((data) => { setItems(data.items); setError(""); })
+      .catch((caught) => setError(caught instanceof Error ? caught.message : "Reservations could not be loaded."));
+  }, [businessId]);
+
+  return (
+    <section className="oss-card" style={{ padding: "var(--space-6)", marginTop: "var(--space-5)" }}>
+      <h3 style={{ fontSize: "var(--text-h3)", marginBottom: "var(--space-4)" }}>Reservations</h3>
+      <Feedback error={error} />
+      {!items.length && !error && <p className="oss-muted">No reservations yet.</p>}
+      {items.length > 0 && <ReservationTable rows={items} />}
     </section>
   );
 }

@@ -4,6 +4,7 @@ export type Money = number | string;
 
 export type CartLine = {
   productId: string;
+  variantId?: string | null;
   name: string;
   quantity: number;
   unitPriceMinor: number;
@@ -154,8 +155,11 @@ export const cartApi = {
   get: (businessId: string) => apiRequest<Cart>(`/cart?businessId=${encodeURIComponent(businessId)}`),
   add: (input: { businessId: string; productId: string; variantId?: string | null; quantity: number }) =>
     apiRequest<void>("/cart/items", { method: "POST", body: JSON.stringify(input) }),
-  remove: (businessId: string, productId: string) =>
-    apiRequest<void>(`/cart/items?businessId=${encodeURIComponent(businessId)}&productId=${encodeURIComponent(productId)}`, { method: "DELETE" }),
+  remove: (businessId: string, productId: string, variantId?: string | null) =>
+    apiRequest<void>(
+      `/cart/items?businessId=${encodeURIComponent(businessId)}&productId=${encodeURIComponent(productId)}${variantId ? `&variantId=${encodeURIComponent(variantId)}` : ""}`,
+      { method: "DELETE" },
+    ),
 };
 
 export const addressApi = {
@@ -166,7 +170,7 @@ export const addressApi = {
 };
 
 export const orderApi = {
-  checkout: (input: { businessId: string; addressId: string; paymentMethod: "cod" }) =>
+  checkout: (input: { businessId: string; addressId: string; paymentMethod: "cod"; couponCode?: string | null }) =>
     apiRequest<{ id: string; orderNumber: string; status: string }>("/orders/checkout", {
       method: "POST",
       body: JSON.stringify(input),

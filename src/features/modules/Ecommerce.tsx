@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { businessApi, orderApi, type OrderSummary, type Product } from "../../api/portal-api";
-import { rupees } from "../../api/api-client";
-import { BusinessPicker, Feedback, ModulePage, formatDateTime, useOwnedBusinesses } from "./moduleKit";
+import { apiRequest, rupees } from "../../api/api-client";
+import { getCurrentUser } from "../../api/auth-api";
+import { BusinessPicker, Feedback, Field, ModulePage, formatDateTime, rupeesToMinor, useAction, useOwnedBusinesses } from "./moduleKit";
 
 const orderStatusLabels: Record<string, string> = {
   placed: "Placed",
@@ -35,6 +36,7 @@ export function MarketplacePage() {
     <ModulePage title="Ecommerce" lead="Stock, products and orders for your shop.">
       <BusinessPicker businesses={owned.businesses} value={owned.businessId} onChange={owned.setBusinessId} />
       <ShopOverview businessId={owned.businessId} />
+      <CouponsPanel />
     </ModulePage>
   );
 }
@@ -119,5 +121,136 @@ function ShopOverview({ businessId }: { businessId: string }) {
         </section>
       </div>
     </>
+  );
+}
+
+type Coupon = {
+  id: string;
+  code: string;
+  name: string;
+  discount_type: "percent" | "fixed";
+  discount_value: string | number;
+  max_discount_minor: string | number | null;
+  minimum_order_minor: string | number;
+  expires_at: string | null;
+  usage_limit: number | null;
+  redemptions: number;
+  status: string;
+};
+
+/** Discount codes for the owner's shop. The tenant comes from the owner's own account, so nothing to enter. */
+function CouponsPanel() {
+  const [tenantId, setTenantId] = useState<string | null>(null);
+  const [coupons, setCoupons] = useState<Coupon[]>([]);
+  const [loadError, setLoadError] = useState("");
+  const [code, setCode] = useState("");
+  const [name, setName] = useState("");
+  const [discountType, setDiscountType] = useState<"percent" | "fixed">("percent");
+  const [value, setValue] = useState("");
+  const [maxDiscount, setMaxDiscount] = useState("");
+  const [minimumOrder, setMinimumOrder] = useState("");
+  const [expiresOn, setExpiresOn] = useState("");
+  const [usageLimit, setUsageLimit] = useState("");
+  const action = useAction();
+
+  useEffect(() => {
+    getCurrentUser()
+      .then((result) => {
+        const owner = result.user.roles.find((role) => role.key === "business_owner" && role.tenantId);
+        setTenantId(owner?.tenantId ?? null);
+      })
+      .catch(() => setTenantId(null));
+  }, []);
+
+  async function load(id: string) {
+    try {
+      const data = await apiRequest<{ items: Coupon[] }>(`/crm/coupons?tenantId=${id}`);
+      setCoupons(data.items);
+      setLoadError("");
+    } catch (caught) {
+      setLoadError(caught instanceof Error ? caught.message : "Coupons could not be loaded.");
+    }
+  }
+
+  useEffect(() => {
+    if (tenantId) void load(tenantId);
+  }, [tenantId]);
+
+  function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void action.run(async () => {
+      if (!tenantId) throw new Error("Sign in with your business owner account to create coupons.");
+      const amount = discountType === "percent" ? Math.round(Number(value)) : rupeesToMinor(value);
+      if (!amount || amount <= 0) throw new Error(discountType === "percent" ? "Enter a percentage from 1 to 100." : "Enter the discount amount.");
+      if (discountType === "percent" && amount > 100) throw new Error("A percentage discount cannot be more than 100.");
+      await apiRequest<{ id: string }>("/crm/coupons", {
+        method: "POST",
+        body: JSON.stringify({
+          tenantId,
+          code: code.trim().toUpperCase(),
+          name: name.trim(),
+          discountType,
+          discountValue: amount,
+          maxDiscountMinor: discountType === "percent" ? rupeesToMinor(maxDiscount) : null,
+          minimumOrderMinor: rupeesToMinor(minimumOrder) ?? 0,
+          expiresAt: expiresOn ? new Date(`${expiresOn}T23:59:59+05:30`).toISOString() : null,
+          usageLimit: usageLimit ? Math.round(Number(usageLimit)) : null,
+        }),
+      });
+      setCode("");
+      setName("");
+      setValue("");
+      await load(tenantId);
+      return `Coupon ${code.trim().toUpperCase()} created. Customers can enter it in their cart.`;
+    }, "The coupon could not be created.");
+  }
+
+  return (
+    <section className="oss-card" style={{ padding: "var(--space-6)", marginTop: "var(--space-5)" }}>
+      <h2 style={{ fontSize: "var(--text-h3)", marginBottom: "var(--space-4)" }}>Discount codes</h2>
+      <Feedback error={loadError} />
+      {coupons.length > 0 && (
+        <div className="oss-table-wrap" style={{ marginBottom: "var(--space-5)" }}>
+          <table className="oss-table">
+            <thead><tr><th>Code</th><th>Offer</th><th>Min. order</th><th>Expires</th><th>Used</th><th>Status</th></tr></thead>
+            <tbody>
+              {coupons.map((coupon) => (
+                <tr key={coupon.id}>
+                  <td>{coupon.code}</td>
+                  <td>{coupon.discount_type === "percent" ? `${coupon.discount_value}% off` : `${rupees(coupon.discount_value)} off`}</td>
+                  <td>{rupees(coupon.minimum_order_minor)}</td>
+                  <td>{coupon.expires_at ? formatDateTime(coupon.expires_at) : "No end date"}</td>
+                  <td>{coupon.redemptions}{coupon.usage_limit ? ` of ${coupon.usage_limit}` : ""}</td>
+                  <td style={{ textTransform: "capitalize" }}>{coupon.status}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <Feedback error={action.error} notice={action.notice} />
+      <form className="oss-form-grid" onSubmit={create}>
+        <Field label="Code"><input className="oss-input" required value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="e.g. WELCOME10" /></Field>
+        <Field label="Name shown to you"><input className="oss-input" required value={name} onChange={(event) => setName(event.target.value)} /></Field>
+        <Field label="Discount type">
+          <select className="oss-input" value={discountType} onChange={(event) => setDiscountType(event.target.value as "percent" | "fixed")}>
+            <option value="percent">Percentage off</option>
+            <option value="fixed">Fixed amount off</option>
+          </select>
+        </Field>
+        <Field label={discountType === "percent" ? "Percentage (1–100)" : "Amount off (₹)"}>
+          <input className="oss-input" inputMode="decimal" required value={value} onChange={(event) => setValue(event.target.value)} />
+        </Field>
+        {discountType === "percent" && (
+          <Field label="Biggest discount allowed (₹, optional)"><input className="oss-input" inputMode="decimal" value={maxDiscount} onChange={(event) => setMaxDiscount(event.target.value)} /></Field>
+        )}
+        <Field label="Minimum order (₹)"><input className="oss-input" inputMode="decimal" value={minimumOrder} onChange={(event) => setMinimumOrder(event.target.value)} /></Field>
+        <Field label="Valid until (optional)"><input className="oss-input" type="date" value={expiresOn} onChange={(event) => setExpiresOn(event.target.value)} /></Field>
+        <Field label="Number of uses (optional)"><input className="oss-input" inputMode="numeric" value={usageLimit} onChange={(event) => setUsageLimit(event.target.value)} /></Field>
+        <button className="oss-btn oss-btn-primary" type="submit" disabled={action.busy || !tenantId} style={{ justifySelf: "start" }}>
+          {action.busy ? "Creating…" : "Create discount code"}
+        </button>
+      </form>
+    </section>
   );
 }

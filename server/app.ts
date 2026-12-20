@@ -15,6 +15,8 @@ import { registerBusinessRoutes } from "./business-routes.js";
 import { registerAdminConsoleRoutes } from "./admin-console-routes.js";
 import { registerCatalogRoutes } from "./catalog-routes.js";
 import { registerModuleRoutes } from "./module-routes.js";
+import { couponDiscountFor } from "./coupon-service.js";
+import { releaseExpiredHotelHolds } from "./hotel-holds.js";
 import { registerSiteRoutes } from "./site-routes.js";
 import { registerCustomerRoutes } from "./customer-routes.js";
 import {
@@ -1591,8 +1593,9 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
       const start=new Date(`${body.checkIn}T00:00:00Z`);
       const end=new Date(`${body.checkOut}T00:00:00Z`);
       let subtotal=0;
+      const holdToken=randomUUID();
       await db.transaction(async(executor)=>{
-        await executor.query("UPDATE hotel_room_holds SET status='expired' WHERE expires_at<=now() AND status='held'");
+        await releaseExpiredHotelHolds(executor);
         for(let cursor=new Date(start);cursor<end;cursor=new Date(cursor.getTime()+86400000)){
           const date=cursor.toISOString().slice(0,10);
           const inventory=await executor.query<{total_rooms:number;blocked_rooms:number;held_rooms:number;confirmed_rooms:number}>(
@@ -1614,11 +1617,11 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
           subtotal+=(Number(rate.rows[0]!.base_price_minor)+Number(rate.rows[0]!.meal_price_minor)+Math.max(0,body.adults-room.rows[0]!.capacity_adults)*Number(rate.rows[0]!.extra_adult_minor)+Math.max(0,body.children-room.rows[0]!.capacity_children)*Number(rate.rows[0]!.extra_child_minor))*body.rooms;
         }
         await executor.query(
-          "INSERT INTO hotel_room_holds (room_type_id,customer_id,hold_token,check_in,check_out,rooms,expires_at,status) VALUES ($1,$2,$3,$4,$5,$6,now()+interval '10 minutes','held')",
-          [room.rows[0]!.id,user.id,randomUUID(),body.checkIn,body.checkOut,body.rooms],
+          "INSERT INTO hotel_room_holds (room_type_id,customer_id,hold_token,check_in,check_out,rooms,expires_at,status,adults,children,meal_plan) VALUES ($1,$2,$3,$4,$5,$6,now()+interval '10 minutes','held',$7,$8,$9)",
+          [room.rows[0]!.id,user.id,holdToken,body.checkIn,body.checkOut,body.rooms,body.adults,body.children,body.mealPlan],
         );
       });
-      response.status(201).json({data:{expiresInSeconds:600,subtotalMinor:subtotal}});
+      response.status(201).json({data:{holdToken,expiresInSeconds:600,subtotalMinor:subtotal}});
     }catch(error){next(error);}
   });
 
@@ -2091,9 +2094,9 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
       const cart=await db.query<{id:string}>("SELECT id FROM carts WHERE customer_id=$1 AND business_id=$2",[user.id,body.businessId]);
       if(!cart.rowCount) throw new BusinessError("CART_EMPTY",409,"Cart is empty.");
       if(body.paymentMethod==="online") throw new BusinessError("PAYMENT_GATEWAY_NOT_CONFIGURED",503,"Online payment gateway is not configured.");
-      const items=await db.query<{product_id:string;variant_id:string|null;quantity:number;regular_price_minor:number;sale_price_minor:number|null;tax_percent:number;stock_quantity:number;status:string;variant_stock:number|null;variant_active:boolean|null}>(
+      const items=await db.query<{product_id:string;variant_id:string|null;quantity:number;regular_price_minor:number;sale_price_minor:number|null;tax_percent:number;stock_quantity:number;status:string;variant_stock:number|null;variant_active:boolean|null;variant_price:number|null}>(
         `SELECT ci.product_id,ci.variant_id,ci.quantity,p.regular_price_minor,p.sale_price_minor,p.tax_percent,p.stock_quantity,p.status,
-                pv.stock_quantity AS variant_stock,pv.active AS variant_active
+                pv.stock_quantity AS variant_stock,pv.active AS variant_active,pv.price_minor AS variant_price
          FROM cart_items ci JOIN products p ON p.id=ci.product_id LEFT JOIN product_variants pv ON pv.id=ci.variant_id
          WHERE ci.cart_id=$1`,
         [cart.rows[0]!.id],
@@ -2103,17 +2106,28 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
         const stock=item.variant_id?item.variant_stock:item.stock_quantity;
         if(item.status!=="active" || (item.variant_id && !item.variant_active) || stock===null || stock<item.quantity) throw new BusinessError("OUT_OF_STOCK",409,"Cart contents changed or are out of stock.");
       }
-      const subtotal=items.rows.reduce((sum,item)=>sum+(item.sale_price_minor??item.regular_price_minor)*item.quantity,0);
-      const taxMinor=items.rows.reduce((sum,item)=>sum+Math.round((item.sale_price_minor??item.regular_price_minor)*item.quantity*Number(item.tax_percent)/100),0);
+      // A variant's own price wins over the product price; sale price applies to the product price only.
+      const unitPriceOf=(item:{variant_price:number|null;sale_price_minor:number|null;regular_price_minor:number})=>Number(item.variant_price??item.sale_price_minor??item.regular_price_minor);
+      const subtotal=items.rows.reduce((sum,item)=>sum+unitPriceOf(item)*item.quantity,0);
+      const taxMinor=items.rows.reduce((sum,item)=>sum+Math.round(unitPriceOf(item)*item.quantity*Number(item.tax_percent)/100),0);
       const orderNumber=`OSS-${Date.now()}-${Math.floor(Math.random()*1000)}`;
+      const couponCode=body.couponCode?.trim().toUpperCase()||null;
+      const discountMinor=couponCode?await couponDiscountFor(db,{code:couponCode,businessId:body.businessId,customerId:user.id,subtotalMinor:subtotal}):0;
       const result=await db.transaction(async(executor)=>{
         const order=await executor.query<{id:string}>(
-          `INSERT INTO orders (business_id,customer_id,address_id,order_number,status,payment_status,subtotal_minor,tax_minor,payable_minor)
-           VALUES ($1,$2,$3,$4,'pending','pending',$5::bigint,$6::bigint,$5::bigint+$6::bigint) RETURNING id`,
-          [body.businessId,user.id,body.addressId,orderNumber,subtotal,taxMinor],
+          `INSERT INTO orders (business_id,customer_id,address_id,order_number,status,payment_status,subtotal_minor,tax_minor,payable_minor,coupon_code,discount_minor)
+           VALUES ($1,$2,$3,$4,'pending','pending',$5::bigint,$6::bigint,$5::bigint+$6::bigint-$7::bigint,$8,$7::bigint) RETURNING id`,
+          [body.businessId,user.id,body.addressId,orderNumber,subtotal,taxMinor,discountMinor,couponCode],
         );
+        if(couponCode&&discountMinor>0){
+          const coupon=await executor.query<{id:string}>("SELECT id FROM crm_coupons WHERE code=$1",[couponCode]);
+          await executor.query(
+            "INSERT INTO crm_coupon_redemptions (coupon_id,customer_id,source_type,source_reference,discount_minor) VALUES ($1,$2,'order',$3,$4)",
+            [coupon.rows[0]!.id,user.id,orderNumber,discountMinor],
+          );
+        }
         for(const item of items.rows){
-          const price=item.sale_price_minor??item.regular_price_minor;
+          const price=unitPriceOf(item);
           const itemTax=Math.round(price*item.quantity*Number(item.tax_percent)/100);
           await executor.query(
             "INSERT INTO order_items(order_id,product_id,variant_id,product_name,sku,unit_price_minor,quantity,tax_minor,line_total_minor) SELECT $1,$2,$3,p.name,p.sku,$4::bigint,$5::integer,$6::bigint,$4::bigint*$5::integer FROM products p WHERE p.id=$2",

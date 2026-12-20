@@ -115,16 +115,17 @@ export function registerCustomerRoutes(app: Express, { database, authenticate }:
         throw new BusinessError("VALIDATION_FAILED", 422, "businessId is required.");
       }
       const result = await database.query<{
-        product_id: string; name: string; quantity: number; unit_price_minor: string; tax_percent: string; stock_quantity: number;
+        product_id: string; variant_id: string | null; variant_name: string | null; name: string; quantity: number; unit_price_minor: string; tax_percent: string; stock_quantity: number;
       }>(
-        `SELECT ci.product_id, p.name, ci.quantity,
-                COALESCE(p.sale_price_minor, p.regular_price_minor)::text AS unit_price_minor,
+        `SELECT ci.product_id, ci.variant_id, pv.name AS variant_name, p.name, ci.quantity,
+                COALESCE(pv.price_minor, p.sale_price_minor, p.regular_price_minor)::text AS unit_price_minor,
                 p.tax_percent::text, p.stock_quantity
          FROM carts c
          JOIN cart_items ci ON ci.cart_id = c.id
          JOIN products p ON p.id = ci.product_id
+         LEFT JOIN product_variants pv ON pv.id = ci.variant_id
          WHERE c.customer_id = $1 AND c.business_id = $2
-         ORDER BY p.name`,
+         ORDER BY p.name, pv.name`,
         [user.id, businessId],
       );
       const items = result.rows.map((row) => {
@@ -133,7 +134,8 @@ export function registerCustomerRoutes(app: Express, { database, authenticate }:
         const lineTax = Math.round((lineSubtotal * Number(row.tax_percent)) / 100);
         return {
           productId: row.product_id,
-          name: row.name,
+          variantId: row.variant_id,
+          name: row.variant_name ? `${row.name} (${row.variant_name})` : row.name,
           quantity: row.quantity,
           unitPriceMinor: unit,
           taxMinor: lineTax,
@@ -155,13 +157,15 @@ export function registerCustomerRoutes(app: Express, { database, authenticate }:
       requireCustomer(user);
       const businessId = typeof request.query.businessId === "string" ? request.query.businessId : "";
       const productId = typeof request.query.productId === "string" ? request.query.productId : "";
+      const variantId = typeof request.query.variantId === "string" ? request.query.variantId : "";
       if (!/^[0-9a-f-]{36}$/i.test(businessId) || !/^[0-9a-f-]{36}$/i.test(productId)) {
         throw new BusinessError("VALIDATION_FAILED", 422, "businessId and productId are required.");
       }
+      // With a variant id only that option is removed; without one, every line for the product goes.
       await database.query(
-        `DELETE FROM cart_items WHERE product_id = $2 AND cart_id IN (
+        `DELETE FROM cart_items WHERE product_id = $2 AND ($4::uuid IS NULL OR variant_id = $4::uuid) AND cart_id IN (
            SELECT id FROM carts WHERE customer_id = $1 AND business_id = $3)`,
-        [user.id, productId, businessId],
+        [user.id, productId, businessId, /^[0-9a-f-]{36}$/i.test(variantId) ? variantId : null],
       );
       response.status(204).end();
     } catch (error) {

@@ -156,6 +156,7 @@ function CartPanel({
   const [businessId, setBusinessId] = useState("");
   const [cart, setCart] = useState<Cart | null>(null);
   const [addresses, setAddresses] = useState<Address[]>([]);
+  const [couponCode, setCouponCode] = useState("");
   const [addressId, setAddressId] = useState("");
   const [orders, setOrders] = useState<OrderSummary[]>([]);
   const [placing, setPlacing] = useState(false);
@@ -182,7 +183,8 @@ function CartPanel({
   async function placeOrder() {
     setPlacing(true);
     try {
-      const order = await orderApi.checkout({ businessId, addressId, paymentMethod: "cod" });
+      const order = await orderApi.checkout({ businessId, addressId, paymentMethod: "cod", couponCode: couponCode.trim() || null });
+      setCouponCode("");
       onNotice(`Order ${order.orderNumber} placed. Pay cash when it arrives.`);
       await refreshCart(businessId);
       setOrders((await orderApi.list()).items);
@@ -225,7 +227,7 @@ function CartPanel({
 
       {businessId && !cart?.items.length && <p className="oss-muted" style={{ fontSize: "var(--text-small)" }}>This cart is empty.</p>}
       {cart?.items.map((item) => (
-        <div key={item.productId} style={{ display: "flex", justifyContent: "space-between", fontSize: "var(--text-small)" }}>
+        <div key={`${item.productId}-${item.variantId ?? ""}`} style={{ display: "flex", justifyContent: "space-between", fontSize: "var(--text-small)" }}>
           <span>{item.name} × {item.quantity}</span>
           <strong>{rupees(item.lineTotalMinor)}</strong>
         </div>
@@ -244,6 +246,10 @@ function CartPanel({
                 </option>
               ))}
             </select>
+          </label>
+          <label className="oss-field">
+            Coupon code (optional)
+            <input className="oss-input" value={couponCode} onChange={(event) => setCouponCode(event.target.value.toUpperCase())} placeholder="e.g. WELCOME10" autoComplete="off" />
           </label>
           <button type="button" className="oss-btn oss-btn-primary oss-btn-block" disabled={!addressId || placing} onClick={() => void placeOrder()}>
             {placing ? "Placing order…" : "Place order · Cash on delivery"}
