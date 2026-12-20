@@ -34,12 +34,18 @@ jobs:
         run: |
           # GitHub runs steps with bash -e, which would stop at the first failed attempt.
           set +e
-          for attempt in 1 2 3 4; do
-            ssh -i ~/.ssh/oss_ci -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=30 -o ServerAliveInterval=30 root@187.77.178.120
+          # Up to 8 attempts with a growing wait (30s, 60s, ... capped at 120s): about 12 minutes of retries in total.
+          max_attempts=8
+          wait_seconds=30
+          for attempt in $(seq 1 "$max_attempts"); do
+            ssh -i ~/.ssh/oss_ci -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=60 -o ServerAliveInterval=30 -o ConnectionAttempts=3 root@187.77.178.120
             status=$?
             if [ "$status" -eq 0 ]; then exit 0; fi
-            echo "ssh attempt $attempt exited with $status"
+            echo "ssh attempt $attempt of $max_attempts exited with $status"
             if [ "$status" -ne 255 ]; then exit "$status"; fi
-            sleep 20
+            if [ "$attempt" -lt "$max_attempts" ]; then
+              sleep "$wait_seconds"
+              wait_seconds=$(( wait_seconds * 2 > 120 ? 120 : wait_seconds * 2 ))
+            fi
           done
           exit 255
