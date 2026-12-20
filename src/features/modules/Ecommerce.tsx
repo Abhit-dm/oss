@@ -128,6 +128,8 @@ type Coupon = {
   id: string;
   code: string;
   name: string;
+  discount_total_minor: number | string;
+  customers: number;
   discount_type: "percent" | "fixed";
   discount_value: string | number;
   max_discount_minor: string | number | null;
@@ -221,7 +223,7 @@ function CouponsPanel() {
       {coupons.length > 0 && (
         <div className="oss-table-wrap" style={{ marginBottom: "var(--space-5)" }}>
           <table className="oss-table">
-            <thead><tr><th>Code</th><th>Offer</th><th>Min. order</th><th>Expires</th><th>Used</th><th>Status</th><th /></tr></thead>
+            <thead><tr><th>Code</th><th>Offer</th><th>Min. order</th><th>Expires</th><th>Used</th><th>Customers</th><th>Discount given</th><th>Status</th><th /></tr></thead>
             <tbody>
               {coupons.map((coupon) => (
                 <tr key={coupon.id}>
@@ -230,6 +232,8 @@ function CouponsPanel() {
                   <td>{rupees(coupon.minimum_order_minor)}</td>
                   <td>{coupon.expires_at ? formatDateTime(coupon.expires_at) : "No end date"}</td>
                   <td>{coupon.redemptions}{coupon.usage_limit ? ` of ${coupon.usage_limit}` : ""}</td>
+                  <td>{coupon.customers}</td>
+                  <td>{rupees(Number(coupon.discount_total_minor))}</td>
                   <td style={{ textTransform: "capitalize" }}>{coupon.status}</td>
                   <td>{coupon.status === "active" && <button className="oss-btn oss-btn-ghost" type="button" disabled={action.busy} onClick={() => void stopCoupon(coupon)}>Stop</button>}</td>
                 </tr>

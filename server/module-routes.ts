@@ -159,7 +159,9 @@ export function registerModuleRoutes(app: Express, { database, authenticate }: R
     const result = await database.query(
       `SELECT c.id, c.code, c.name, c.discount_type, c.discount_value, c.max_discount_minor, c.minimum_order_minor,
               c.starts_at, c.expires_at, c.usage_limit, c.per_customer_limit, c.status,
-              (SELECT COUNT(*)::int FROM crm_coupon_redemptions r WHERE r.coupon_id = c.id) AS redemptions
+              (SELECT COUNT(*)::int FROM crm_coupon_redemptions r WHERE r.coupon_id = c.id) AS redemptions,
+              (SELECT COALESCE(SUM(r.discount_minor), 0)::bigint FROM crm_coupon_redemptions r WHERE r.coupon_id = c.id) AS discount_total_minor,
+              (SELECT COUNT(DISTINCT r.customer_id)::int FROM crm_coupon_redemptions r WHERE r.coupon_id = c.id) AS customers
        FROM crm_coupons c WHERE c.tenant_id = $1 ORDER BY c.created_at DESC`,
       [tenantId],
     );

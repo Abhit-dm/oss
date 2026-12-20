@@ -24,6 +24,7 @@ import { registerCustomerRoutes } from "./customer-routes.js";
 import { registerWishlistRoutes } from "./wishlist-routes.js";
 import { registerPlatformFeeRoutes } from "./platform-fee-routes.js";
 import { registerSubscriptionStatusRoutes } from "./subscription-status-routes.js";
+import { registerOnboardingRoutes } from "./onboarding-routes.js";
 import {
   addOrderToRoute,
   assertPinCodeServiceable,
@@ -578,6 +579,7 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
     registerWishlistRoutes(app, { database, authenticate });
     registerPlatformFeeRoutes(app, { database, authenticate });
     registerSubscriptionStatusRoutes(app, { database, authenticate });
+    registerOnboardingRoutes(app, { database, authenticate });
     registerBusinessRoutes(app, { database, authenticate });
     registerAdminConsoleRoutes(app, { database, authenticate });
     registerCatalogRoutes(app, { database, authenticate });

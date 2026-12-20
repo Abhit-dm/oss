@@ -86,6 +86,7 @@ function BusinessWorkspace() {
 
       <main className="oss-main">
         <SubscriptionNotice businessId={current.id} />
+        {section === "overview" && <OnboardingChecklist businessId={current.id} />}
         <div className="oss-page-head">
           <div>
             <h1>{sections.find((item) => item.key === section)?.label}</h1>
@@ -193,5 +194,35 @@ function SubscriptionNotice({ businessId }: { businessId: string }) {
     return <p role="alert" className="oss-alert oss-alert-error">Your plan has ended. Your website stays online until {until} while you renew at the OSS office.</p>;
   }
   return <p role="alert" className="oss-alert oss-alert-error">Your plan has ended and your website is offline. Pay ₹999 at the OSS office to bring it back.</p>;
+}
+
+type OnboardingStep = { key: string; label: string; done: boolean };
+type OnboardingStatus = { steps: OnboardingStep[]; doneCount: number; totalCount: number; percent: number };
+
+/** Shows the owner which setup steps are still left. Hidden once everything is done. */
+function OnboardingChecklist({ businessId }: { businessId: string }) {
+  const [status, setStatus] = useState<OnboardingStatus | null>(null);
+
+  useEffect(() => {
+    apiRequest<OnboardingStatus>(`/business/onboarding?businessId=${encodeURIComponent(businessId)}`)
+      .then(setStatus)
+      .catch(() => setStatus(null));
+  }, [businessId]);
+
+  if (!status || status.doneCount === status.totalCount) return null;
+
+  return (
+    <section className="oss-card" aria-label="Setup progress" style={{ marginBottom: 16 }}>
+      <strong>Setup {status.percent}% complete</strong>
+      <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={status.percent} style={{ height: 8, background: "#e8e4da", borderRadius: 4, margin: "8px 0" }}>
+        <div style={{ width: `${status.percent}%`, height: "100%", background: "#4f7a4f", borderRadius: 4 }} />
+      </div>
+      <ul style={{ margin: 0, paddingLeft: 18 }}>
+        {status.steps.map((step) => (
+          <li key={step.key} className={step.done ? "oss-muted" : undefined}>{step.done ? "✓ " : "○ "}{step.label}</li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
