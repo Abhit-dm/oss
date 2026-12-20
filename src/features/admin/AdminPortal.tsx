@@ -1,14 +1,16 @@
 import { useState } from "react";
-import { Activity, Building2, ClipboardCheck, History, LayoutDashboard, LifeBuoy } from "lucide-react";
+import { Activity, Building2, ClipboardCheck, History, LayoutDashboard, LifeBuoy, ShieldCheck, Users, ShoppingBag, Handshake } from "lucide-react";
 import type { AuthUser } from "../../api/auth-api";
 import { PortalShell } from "../../app/PortalShell";
 import { ApprovalsQueue } from "./AdminApprovals";
 import { BusinessesTable } from "./AdminBusinesses";
 import { AdminOverview, type AdminSectionKey } from "./AdminOverview";
 import { AuditLog, SupportTickets, SystemStatus } from "./AdminRecords";
+import { AffiliatesTable, CustomersTable, OrdersTable } from "./AdminLists";
+import { StaffAccounts } from "./AdminStaff";
 
 type Section = {
-  key: AdminSectionKey | "overview";
+  key: AdminSectionKey | "overview" | "staff" | "customers" | "orders" | "affiliates";
   label: string;
   description: string;
   icon: typeof LayoutDashboard;
@@ -19,6 +21,10 @@ const sections: Section[] = [
   { key: "overview", label: "Overview", description: "Platform totals and what needs you today.", icon: LayoutDashboard, superOnly: true },
   { key: "approvals", label: "Approvals", description: "Businesses and delivery partners waiting for an OSS decision.", icon: ClipboardCheck, superOnly: false },
   { key: "businesses", label: "Businesses", description: "Every registered business, its status and web address.", icon: Building2, superOnly: false },
+  { key: "orders", label: "Orders", description: "Customer orders across every business, newest first.", icon: ShoppingBag, superOnly: false },
+  { key: "customers", label: "Customers", description: "Customer accounts, their mobile numbers and order history.", icon: Users, superOnly: false },
+  { key: "affiliates", label: "Affiliates", description: "Partners who refer businesses and customers to OSS.", icon: Handshake, superOnly: false },
+  { key: "staff", label: "Staff accounts", description: "Create operations, CRM and finance accounts and set their passwords.", icon: ShieldCheck, superOnly: true },
   { key: "support", label: "Support", description: "Customer and business issues that need a reply.", icon: LifeBuoy, superOnly: true },
   { key: "audit", label: "Audit log", description: "A record of every sensitive change.", icon: History, superOnly: true },
   { key: "health", label: "System health", description: "API, database and open incidents.", icon: Activity, superOnly: true },
@@ -73,6 +79,10 @@ function AdminConsole({ user }: { user: AuthUser }) {
         {active.key === "overview" && <AdminOverview onNavigate={(section) => setCurrent(section)} />}
         {active.key === "approvals" && <ApprovalsQueue />}
         {active.key === "businesses" && <BusinessesTable />}
+        {active.key === "orders" && <OrdersTable />}
+        {active.key === "customers" && <CustomersTable />}
+        {active.key === "affiliates" && <AffiliatesTable canManage={isSuperAdmin} />}
+        {active.key === "staff" && <StaffAccounts />}
         {active.key === "support" && <SupportTickets />}
         {active.key === "audit" && <AuditLog />}
         {active.key === "health" && <SystemStatus />}

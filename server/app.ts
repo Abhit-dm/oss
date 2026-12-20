@@ -12,6 +12,7 @@ import { EMPLOYEE_GRANTABLE_PERMISSIONS } from "./auth-types.js";
 import { AuthError, AuthService, hasPermission } from "./auth-service.js";
 import { AppError } from "./errors.js";
 import { registerBusinessRoutes } from "./business-routes.js";
+import { registerAdminConsoleRoutes } from "./admin-console-routes.js";
 import { registerSiteRoutes } from "./site-routes.js";
 import { registerCustomerRoutes } from "./customer-routes.js";
 import {
@@ -558,6 +559,7 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
     registerDeliveryRoutingRoutes(app, { database, authenticate });
     registerCustomerRoutes(app, { database, authenticate });
     registerBusinessRoutes(app, { database, authenticate });
+    registerAdminConsoleRoutes(app, { database, authenticate });
     registerSiteRoutes(app, { database, authenticate });
   }
 

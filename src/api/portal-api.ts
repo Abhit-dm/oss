@@ -223,6 +223,65 @@ export const adminApi = {
   auditLogs: () => apiRequest<{ items: AuditLogRow[] }>("/admin/mobile/audit-logs"),
   supportTickets: () => apiRequest<{ items: SupportTicketRow[] }>("/admin/mobile/support"),
   systemHealth: () => apiRequest<SystemHealth>("/admin/mobile/system-health"),
+  staff: () => apiRequest<{ items: StaffRow[] }>("/admin/staff"),
+  createStaff: (input: { fullName: string; phone: string; email?: string | null; roleKey: string; password: string }) =>
+    apiRequest<{ id: string }>("/admin/staff", { method: "POST", body: JSON.stringify(input) }),
+  resetStaffPassword: (userId: string, password: string) =>
+    apiRequest<void>(`/admin/staff/${userId}/password`, { method: "PATCH", body: JSON.stringify({ password }) }),
+  setUserStatus: (userId: string, status: "active" | "suspended" | "disabled") =>
+    apiRequest<void>(`/admin/users/${userId}/status`, { method: "PATCH", body: JSON.stringify({ status }) }),
+  customers: (search?: string) =>
+    apiRequest<{ items: CustomerRow[] }>(search ? `/admin/customers?q=${encodeURIComponent(search)}` : "/admin/customers"),
+  orders: () => apiRequest<{ items: AdminOrderRow[] }>("/admin/orders"),
+  affiliates: () => apiRequest<{ items: AffiliateRow[] }>("/admin/affiliates"),
+  setAffiliateStatus: (affiliateId: string, status: string) =>
+    apiRequest<void>(`/admin/affiliates/${affiliateId}/status`, { method: "PATCH", body: JSON.stringify({ status }) }),
+};
+
+export type StaffRow = {
+  id: string;
+  full_name: string;
+  phone: string;
+  email: string | null;
+  status: string;
+  password_set_at: string | null;
+  created_at: string;
+  roles: string[];
+};
+
+export type CustomerRow = {
+  id: string;
+  full_name: string;
+  phone: string;
+  email: string | null;
+  status: string;
+  created_at: string;
+  orders: number;
+  last_order_at: string | null;
+};
+
+export type AdminOrderRow = {
+  id: string;
+  order_number: string;
+  status: string;
+  payment_status: string;
+  payable_minor: string | number;
+  created_at: string;
+  business_name: string;
+  customer_name: string;
+  customer_phone: string;
+};
+
+export type AffiliateRow = {
+  id: string;
+  affiliate_code: string;
+  status: string;
+  referral_source: string | null;
+  created_at: string;
+  full_name: string;
+  phone: string;
+  referrals: number;
+  commission_minor: string | number;
 };
 
 export type AdminDashboard = {
