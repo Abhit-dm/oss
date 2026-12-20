@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { errorMessage, rupees } from "../../api/api-client";
+import { apiRequest, errorMessage, rupees } from "../../api/api-client";
 import { MapPicker, type LatLng } from "../../ui/maps/MapPicker";
 import { businessApi, orderApi, type OrderSummary, type WebsiteTemplate } from "../../api/portal-api";
 
@@ -165,12 +165,32 @@ export function WebsitePanel({
 export function OrdersPanel({ businessId }: { businessId: string }) {
   const [orders, setOrders] = useState<OrderSummary[] | null>(null);
   const [error, setError] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
 
-  useEffect(() => {
+  function load() {
     orderApi.list(businessId)
       .then((result) => setOrders(result.items))
       .catch((caught) => setError(errorMessage(caught, "Could not load orders.")));
+  }
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [businessId]);
+
+  // Marking an order packed tells the delivery boys it is ready to collect.
+  async function markPacked(orderId: string) {
+    setBusyId(orderId);
+    setError("");
+    try {
+      await apiRequest(`/orders/${orderId}/pack`, { method: "POST" });
+      load();
+    } catch (caught) {
+      setError(errorMessage(caught, "The order could not be marked packed."));
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   return (
     <section className="oss-card">
@@ -181,7 +201,7 @@ export function OrdersPanel({ businessId }: { businessId: string }) {
       {orders && orders.length > 0 && (
         <table className="oss-table">
           <thead>
-            <tr><th>Order</th><th>Status</th><th>Payment</th><th className="num">Amount</th></tr>
+            <tr><th>Order</th><th>Status</th><th>Payment</th><th className="num">Amount</th><th /></tr>
           </thead>
           <tbody>
             {orders.map((order) => (
@@ -190,6 +210,7 @@ export function OrdersPanel({ businessId }: { businessId: string }) {
                 <td>{order.status}</td>
                 <td>{order.payment_status}</td>
                 <td className="num">{rupees(order.payable_minor)}</td>
+                <td>{order.status === "pending" && <button type="button" className="oss-btn oss-btn-outline" disabled={busyId === order.id} onClick={() => void markPacked(order.id)}>Mark packed</button>}</td>
               </tr>
             ))}
           </tbody>

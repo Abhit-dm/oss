@@ -6,6 +6,7 @@ import { PortalShell } from "../../app/PortalShell";
 import { OrdersPanel, PincodesPanel, WebsitePanel } from "./BusinessPanels";
 import { ProductsPanel } from "./ProductsPanel";
 import { BookingsPanel } from "./BookingsPanel";
+import { NotificationsList } from "./NotificationsList";
 
 type Section = "overview" | "products" | "areas" | "website" | "orders" | "bookings";
 
@@ -88,6 +89,7 @@ function BusinessWorkspace() {
 
       <main className="oss-main">
         <SubscriptionNotice businessId={current.id} />
+        {section === "overview" && <NotificationsList />}
         {section === "overview" && <OnboardingChecklist businessId={current.id} />}
         <div className="oss-page-head">
           <div>

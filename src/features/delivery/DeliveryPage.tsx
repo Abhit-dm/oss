@@ -10,6 +10,7 @@ import {
   type RouteStop,
 } from "../../api/portal-api";
 import { PortalShell } from "../../app/PortalShell";
+import { NotificationsList } from "../business/NotificationsList";
 
 const nextStatus: Record<string, string | undefined> = {
   accepted: "reaching_pickup",
@@ -38,7 +39,12 @@ const finished = new Set(["delivered", "failed", "cancelled", "returned"]);
 export function DeliveryPage() {
   return (
     <PortalShell title="Delivery partner" allowedRoles={["delivery_boy"]}>
-      {() => <DeliveryWorkspace />}
+      {() => (
+        <>
+          <NotificationsList />
+          <DeliveryWorkspace />
+        </>
+      )}
     </PortalShell>
   );
 }

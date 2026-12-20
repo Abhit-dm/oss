@@ -28,6 +28,8 @@ import { registerOnboardingRoutes } from "./onboarding-routes.js";
 import { registerServiceBookingRoutes } from "./service-booking-routes.js";
 import { registerOrderHistoryRoutes } from "./order-history-routes.js";
 import { registerHotelOwnerRoutes } from "./hotel-owner-routes.js";
+import { notifyBusinessOwner, registerNotificationRoutes } from "./notifications.js";
+import { registerOrderFulfilmentRoutes } from "./order-fulfilment-routes.js";
 import {
   addOrderToRoute,
   assertPinCodeServiceable,
@@ -586,6 +588,8 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
     registerServiceBookingRoutes(app, { database, authenticate });
     registerOrderHistoryRoutes(app, { database, authenticate });
     registerHotelOwnerRoutes(app, { database, authenticate });
+    registerNotificationRoutes(app, { database, authenticate });
+    registerOrderFulfilmentRoutes(app, { database, authenticate });
     registerBusinessRoutes(app, { database, authenticate });
     registerAdminConsoleRoutes(app, { database, authenticate });
     registerCatalogRoutes(app, { database, authenticate });
@@ -2202,6 +2206,7 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
           pickupAddress:pickup.rows[0]?.line??null,deliveryAddress,codMinor:body.paymentMethod==="cod"?subtotal+taxMinor:0,
         });
         await executor.query("DELETE FROM cart_items WHERE cart_id=$1",[cart.rows[0]!.id]);
+        await notifyBusinessOwner(executor,body.businessId,{kind:"order.new",title:`New order ${orderNumber}`,body:`Cash on delivery: ₹${((subtotal+taxMinor-discountMinor)/100).toFixed(2)}`,link:"/business"});
         return order.rows[0]!;
       });
       response.status(201).json({data:{id:result.id,orderNumber,status:"pending"}});
