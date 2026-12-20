@@ -23,6 +23,7 @@ import { registerSiteRoutes } from "./site-routes.js";
 import { registerCustomerRoutes } from "./customer-routes.js";
 import { registerWishlistRoutes } from "./wishlist-routes.js";
 import { registerPlatformFeeRoutes } from "./platform-fee-routes.js";
+import { registerSubscriptionStatusRoutes } from "./subscription-status-routes.js";
 import {
   addOrderToRoute,
   assertPinCodeServiceable,
@@ -576,6 +577,7 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
     registerCustomerRoutes(app, { database, authenticate });
     registerWishlistRoutes(app, { database, authenticate });
     registerPlatformFeeRoutes(app, { database, authenticate });
+    registerSubscriptionStatusRoutes(app, { database, authenticate });
     registerBusinessRoutes(app, { database, authenticate });
     registerAdminConsoleRoutes(app, { database, authenticate });
     registerCatalogRoutes(app, { database, authenticate });
@@ -731,8 +733,8 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
         receiptReference: z.string().trim().min(1).max(120),
       }).strict().parse(request.body);
       const db = businessDatabase();
-      const pending = await db.query<{ subscription_id: string; amount_minor: string; status: string }>(
-        `SELECT s.id AS subscription_id, p.amount_minor, s.status
+      const pending = await db.query<{ subscription_id: string; amount_minor: string; status: string; duration_days: number | null }>(
+        `SELECT s.id AS subscription_id, p.amount_minor, s.status, p.duration_days
          FROM subscriptions s JOIN subscription_plans p ON p.id = s.plan_id
          WHERE s.business_id = $1::uuid ORDER BY s.created_at DESC LIMIT 1`,
         [request.params.businessId],
@@ -751,7 +753,20 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
            VALUES ($1::uuid, 'cash', $2, $3::bigint, 'INR', 'successful', $4)`,
           [subscription.subscription_id, idempotencyKey, body.amountMinor, `received_by:${user.id}`],
         );
-        await executor.query("UPDATE subscriptions SET status = 'active', starts_at = now() WHERE id = $1::uuid", [subscription.subscription_id]);
+        // Each cash receipt covers one billing period. A renewal made before expiry extends the current period.
+        const periodDays = subscription.duration_days ?? 30;
+        await executor.query(
+          `UPDATE subscriptions SET status = 'active', starts_at = COALESCE(starts_at, now()),
+             expires_at = GREATEST(COALESCE(expires_at, now()), now()) + make_interval(days => $2::int)
+           WHERE id = $1::uuid`,
+          [subscription.subscription_id, periodDays],
+        );
+        await executor.query(
+          `INSERT INTO oss_subscription_invoices (business_id, subscription_id, invoice_number, billing_cycle, amount_minor, tax_minor, grand_total_minor, status, due_date, tax_snapshot)
+           VALUES ($1::uuid, $2::uuid, $3, 'monthly', $4::bigint, 0, $4::bigint, 'paid', current_date, $5::jsonb)
+           ON CONFLICT (invoice_number) DO NOTHING`,
+          [request.params.businessId, subscription.subscription_id, `SUB-${Date.now()}-${Math.floor(Math.random() * 1000)}`, body.amountMinor, JSON.stringify({ receiptReference: body.receiptReference, periodDays })],
+        );
         await executor.query(
           "INSERT INTO platform_audit_logs (actor_id,action,target_type,target_id,new_value,reason) VALUES ($1,'business.cash_payment_recorded','business',$2,$3,$4)",
           [user.id, request.params.businessId, JSON.stringify({ amountMinor: body.amountMinor }), body.receiptReference],

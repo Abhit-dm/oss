@@ -54,7 +54,11 @@ export function registerSiteRoutes(app: Express, { database, authenticate }: Sit
         `SELECT b.id, b.name, b.business_kind, b.description, b.latitude, b.longitude,
                 w.template_id, w.published_configuration
          FROM businesses b JOIN websites w ON w.business_id = b.id
-         WHERE b.requested_subdomain = $1 AND b.status = 'active' AND w.status = 'published'`,
+         WHERE b.requested_subdomain = $1 AND b.status = 'active' AND w.status = 'published'
+           AND (SELECT s.status FROM subscriptions s WHERE s.business_id = b.id ORDER BY s.created_at DESC LIMIT 1) IN ('active', 'grace')
+           AND (SELECT COALESCE(s.expires_at, now()) + make_interval(days => COALESCE(p.grace_period_days, 0))
+                  FROM subscriptions s JOIN subscription_plans p ON p.id = s.plan_id
+                 WHERE s.business_id = b.id ORDER BY s.created_at DESC LIMIT 1) > now()`,
         [subdomain],
       ) : null;
       const row = site?.rows[0];

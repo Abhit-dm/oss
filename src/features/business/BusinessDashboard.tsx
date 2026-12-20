@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Bus, Calculator, ClipboardList, Globe, LayoutDashboard, MapPinned, Package, Percent, Receipt, Settings, Store, Truck, Wrench } from "lucide-react";
-import { errorMessage } from "../../api/api-client";
+import { apiRequest, errorMessage } from "../../api/api-client";
 import { businessApi, orderApi, type MyBusiness, type OrderSummary, type Product } from "../../api/portal-api";
 import { PortalShell } from "../../app/PortalShell";
 import { OrdersPanel, PincodesPanel, WebsitePanel } from "./BusinessPanels";
@@ -85,6 +85,7 @@ function BusinessWorkspace() {
       </aside>
 
       <main className="oss-main">
+        <SubscriptionNotice businessId={current.id} />
         <div className="oss-page-head">
           <div>
             <h1>{sections.find((item) => item.key === section)?.label}</h1>
@@ -161,3 +162,36 @@ function Overview({ businessId }: { businessId: string }) {
     </div>
   );
 }
+
+type SubscriptionStatus = {
+  state: "none" | "pending" | "active" | "expiring" | "grace" | "suspended";
+  daysLeft: number | null;
+  graceUntil: string | null;
+  reminder: boolean;
+};
+
+/** Reminder for the ₹999 monthly plan: waiting for payment, ending soon, in grace, or offline. */
+function SubscriptionNotice({ businessId }: { businessId: string }) {
+  const [status, setStatus] = useState<SubscriptionStatus | null>(null);
+
+  useEffect(() => {
+    apiRequest<SubscriptionStatus>(`/business/subscription?businessId=${encodeURIComponent(businessId)}`)
+      .then(setStatus)
+      .catch(() => setStatus(null));
+  }, [businessId]);
+
+  if (!status?.reminder) return null;
+
+  if (status.state === "pending") {
+    return <p role="status" className="oss-alert">Your ₹999 monthly plan is waiting for the cash payment at the OSS office. Your website goes live once it is recorded.</p>;
+  }
+  if (status.state === "expiring") {
+    return <p role="status" className="oss-alert">Your ₹999 monthly plan ends in {status.daysLeft} day(s). Pay at the OSS office to renew.</p>;
+  }
+  if (status.state === "grace") {
+    const until = status.graceUntil ? new Date(status.graceUntil).toLocaleDateString("en-IN") : "soon";
+    return <p role="alert" className="oss-alert oss-alert-error">Your plan has ended. Your website stays online until {until} while you renew at the OSS office.</p>;
+  }
+  return <p role="alert" className="oss-alert oss-alert-error">Your plan has ended and your website is offline. Pay ₹999 at the OSS office to bring it back.</p>;
+}
+
