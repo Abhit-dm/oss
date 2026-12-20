@@ -22,6 +22,7 @@ type Draft = {
   categoryId: string;
   name: string;
   description: string;
+  categoryNote: string;
   establishmentDate: string;
   registrationType: string;
   gstRegistered: boolean;
@@ -41,6 +42,7 @@ const emptyDraft: Draft = {
   categoryId: "",
   name: "",
   description: "",
+  categoryNote: "",
   establishmentDate: "",
   registrationType: "",
   gstRegistered: false,
@@ -67,6 +69,7 @@ function detailsPayload(draft: Draft): Record<string, unknown> {
     pan: draft.pan.trim().toUpperCase() || null,
     registrationNumber: draft.registrationNumber.trim() || null,
     requestedSubdomain: draft.subdomain.trim().toLowerCase() || null,
+    categoryNote: draft.categoryNote.trim() || null,
     websiteEmail: draft.websiteEmail.trim() || null,
     websitePhone: draft.websitePhone.trim() || null,
     whatsapp: draft.whatsapp.trim() || null,
@@ -78,6 +81,7 @@ type SavedRegistration = {
   category_id: string;
   name: string;
   description: string | null;
+  category_note: string | null;
   establishment_date: string | null;
   registration_type: string | null;
   gst_registered: boolean;
@@ -98,6 +102,7 @@ function draftFromSaved(saved: SavedRegistration, pinCodes: PinCodeSetting[]): D
     categoryId: saved.category_id,
     name: saved.name,
     description: saved.description ?? "",
+    categoryNote: saved.category_note ?? "",
     establishmentDate: saved.establishment_date ? String(saved.establishment_date).slice(0, 10) : "",
     registrationType: saved.registration_type ?? "",
     gstRegistered: saved.gst_registered,
@@ -334,6 +339,13 @@ export function BusinessRegistrationWizard({ user }: { user: AuthUser }) {
                           {categoriesForKind.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
                         </select>
                       </label>
+                      {selectedCategory?.code === "product_other" && (
+                        <label className="oss-field">
+                          Describe your business
+                          <span className="oss-field-hint">OSS reviews this note and puts your business in a category.</span>
+                          <textarea className="oss-input oss-textarea" value={draft.categoryNote} maxLength={500} rows={2} required onChange={(event) => change("categoryNote", event.target.value)} />
+                        </label>
+                      )}
                       <label className="oss-field">
                         Short description <span className="oss-field-hint">(optional, shown to customers)</span>
                         <textarea className="oss-input oss-textarea" value={draft.description} maxLength={2000} rows={3} onChange={(event) => change("description", event.target.value)} />

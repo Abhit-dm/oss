@@ -35,6 +35,30 @@ export function normalizeSubdomain(value: string): string {
   return value.trim().toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
 }
 
+// Names that belong to OSS itself. A business cannot take them, so they are never handed out.
+const reservedSubdomains = new Set([
+  "admin", "api", "www", "app", "mail", "ftp", "root", "support", "help", "billing", "track", "shop", "login",
+  "register", "staff", "employee", "employees", "business", "dashboard", "static", "assets", "downloads", "cdn",
+  "oss", "services", "marketplace", "delivery", "affiliate", "super-admin", "superadmin", "test", "demo",
+]);
+
+/** First come, first served. Reserved names and names already taken by another business are refused. */
+export async function assertSubdomainAvailable(database: Database, businessId: string, subdomain: string): Promise<void> {
+  if (subdomain.length < 3 || subdomain.length > 40) {
+    throw new BusinessError("SUBDOMAIN_INVALID", 422, "A subdomain must be 3 to 40 letters, numbers or hyphens.");
+  }
+  if (reservedSubdomains.has(subdomain)) {
+    throw new BusinessError("SUBDOMAIN_RESERVED", 409, "This name is reserved. Please choose another subdomain name.");
+  }
+  const taken = await database.query(
+    "SELECT 1 FROM businesses WHERE lower(requested_subdomain) = $1 AND id <> $2",
+    [subdomain, businessId],
+  );
+  if (taken.rowCount) {
+    throw new BusinessError("SUBDOMAIN_TAKEN", 409, "This subdomain is already taken. Please choose another name.");
+  }
+}
+
 export async function listCategories(database: Database) {
   const result = await database.query("SELECT id, code, name, business_kind AS \"businessKind\", active FROM business_categories WHERE active = true ORDER BY sort_order, name");
   return result.rows;
@@ -72,15 +96,18 @@ export async function createBusinessDraft(database: Database, ownerId: string, i
 export async function updateBusinessDraft(database: Database, businessId: string, ownerId: string, input: Record<string, unknown>) {
   const owner = await database.query("SELECT id FROM businesses WHERE id = $1 AND owner_user_id = $2", [businessId, ownerId]);
   if (!owner.rowCount) throw new BusinessError("ACCESS_DENIED", 403, "You do not have access to this business registration.");
-  const allowed = new Set(["description","establishmentDate","registrationType","gstRegistered","gstin","pan","registrationNumber","requestedSubdomain","websiteEmail","websitePhone","whatsapp","socialLinks"]);
+  const allowed = new Set(["description","categoryNote","establishmentDate","registrationType","gstRegistered","gstin","pan","registrationNumber","requestedSubdomain","websiteEmail","websitePhone","whatsapp","socialLinks"]);
   const columns: Record<string, string> = {
-    description:"description", establishmentDate:"establishment_date", registrationType:"registration_type",
+    description:"description", categoryNote:"category_note", establishmentDate:"establishment_date", registrationType:"registration_type",
     gstRegistered:"gst_registered", gstin:"gstin", pan:"pan", registrationNumber:"registration_number",
     requestedSubdomain:"requested_subdomain", websiteEmail:"website_email", websitePhone:"website_phone",
     whatsapp:"whatsapp", socialLinks:"social_links",
   };
   const fields = Object.keys(input).filter((key) => allowed.has(key));
   if (!fields.length) return;
+  if (fields.includes("requestedSubdomain")) {
+    await assertSubdomainAvailable(database, businessId, normalizeSubdomain(String(input.requestedSubdomain ?? "")));
+  }
   const values: unknown[] = [businessId];
   const sets = fields.map((field, index) => {
     values.push(field === "requestedSubdomain" ? normalizeSubdomain(String(input[field] ?? "")) : input[field]);

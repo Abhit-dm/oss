@@ -22,6 +22,7 @@ import { postAutoEntry, todayInIndia } from "./auto-journal.js";
 import { registerSiteRoutes } from "./site-routes.js";
 import { registerCustomerRoutes } from "./customer-routes.js";
 import { registerWishlistRoutes } from "./wishlist-routes.js";
+import { registerPlatformFeeRoutes } from "./platform-fee-routes.js";
 import {
   addOrderToRoute,
   assertPinCodeServiceable,
@@ -137,6 +138,14 @@ function parseCookies(header: string | undefined): Record<string, string> {
       }
     }),
   );
+}
+
+/** Platform fee charged to product businesses on orders placed through the OSS platform (not on their own subdomain). */
+const PRODUCT_PLATFORM_FEE_PERCENT = 3;
+
+/** True when the request came in on a business subdomain (<name>.oss.abhitcare.cloud). Decided by the server, not the client. */
+function isSubdomainHost(hostname: string): boolean {
+  return /^[a-z0-9-]+\.oss\.abhitcare\.cloud$/i.test(hostname);
 }
 
 function tokenFromRequest(request: Request, cookieName: string): string | undefined {
@@ -566,6 +575,7 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
     registerDeliveryRoutingRoutes(app, { database, authenticate });
     registerCustomerRoutes(app, { database, authenticate });
     registerWishlistRoutes(app, { database, authenticate });
+    registerPlatformFeeRoutes(app, { database, authenticate });
     registerBusinessRoutes(app, { database, authenticate });
     registerAdminConsoleRoutes(app, { database, authenticate });
     registerCatalogRoutes(app, { database, authenticate });
@@ -2132,11 +2142,14 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
       const lineDiscounts=allocateDiscount(items.rows.map((item)=>unitPriceOf(item)*item.quantity),discountMinor);
       const lineTaxes=items.rows.map((item,index)=>Math.round((unitPriceOf(item)*item.quantity-lineDiscounts[index]!)*Number(item.tax_percent)/100));
       const taxMinor=lineTaxes.reduce((sum,tax)=>sum+tax,0);
+      // Orders on a business's own subdomain carry no platform fee. Orders on the OSS platform carry 3%, paid by the owner.
+      const channel=isSubdomainHost(request.hostname)?"subdomain":"oss";
+      const platformFeeMinor=channel==="oss"?Math.round(subtotal*PRODUCT_PLATFORM_FEE_PERCENT/100):0;
       const result=await db.transaction(async(executor)=>{
         const order=await executor.query<{id:string}>(
-          `INSERT INTO orders (business_id,customer_id,address_id,order_number,status,payment_status,subtotal_minor,tax_minor,payable_minor,coupon_code,discount_minor)
-           VALUES ($1,$2,$3,$4,'pending','pending',$5::bigint,$6::bigint,$5::bigint+$6::bigint-$7::bigint,$8,$7::bigint) RETURNING id`,
-          [body.businessId,user.id,body.addressId,orderNumber,subtotal,taxMinor,discountMinor,couponCode],
+          `INSERT INTO orders (business_id,customer_id,address_id,order_number,status,payment_status,subtotal_minor,tax_minor,payable_minor,coupon_code,discount_minor,channel,platform_fee_minor)
+           VALUES ($1,$2,$3,$4,'pending','pending',$5::bigint,$6::bigint,$5::bigint+$6::bigint-$7::bigint,$8,$7::bigint,$9,$10::bigint) RETURNING id`,
+          [body.businessId,user.id,body.addressId,orderNumber,subtotal,taxMinor,discountMinor,couponCode,channel,platformFeeMinor],
         );
         if(couponCode&&discountMinor>0){
           const coupon=await executor.query<{id:string}>("SELECT id FROM crm_coupons WHERE code=$1",[couponCode]);
