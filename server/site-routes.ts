@@ -79,6 +79,7 @@ export function registerSiteRoutes(app: Express, { database, authenticate }: Sit
       response.json({
         data: {
           subdomain,
+          businessId: row.id,
           name: row.name,
           description: row.description,
           businessKind: row.business_kind,

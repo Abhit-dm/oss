@@ -75,13 +75,30 @@ function errorText(error: unknown): string {
   return error.message;
 }
 
+const returnPathKey = "oss.afterAuthPath";
+
+/**
+ * A storefront on a business subdomain sends its visitors to /login?next=/cart. The path is kept for after sign-in.
+ * Only a path on this same host is accepted, so the parameter cannot send anyone to another site.
+ */
+function rememberReturnPath(): void {
+  const next = new URLSearchParams(window.location.search).get("next");
+  if (next && /^\/[A-Za-z0-9/_-]*$/.test(next) && !next.startsWith("//")) {
+    window.sessionStorage.setItem(returnPathKey, next);
+  }
+}
+
 function destinationAfterAuth(redirectPath: string, mode: AuthMode, role: SignUpRole): string {
   // A new business owner goes straight into the registration steps.
-  return mode === "register" && role === "business_owner" ? "/register-business" : redirectPath;
+  if (mode === "register" && role === "business_owner") return "/register-business";
+  const returnPath = window.sessionStorage.getItem(returnPathKey);
+  window.sessionStorage.removeItem(returnPathKey);
+  return returnPath ?? redirectPath;
 }
 
 export function SignInPage({ mode }: { mode: AuthMode }) {
   const role = roleFromUrl();
+  rememberReturnPath();
   return (
     <div className="oss-auth-page">
       <AuthTopBar back={role ? { href: `/${mode}`, label: "Back" } : { href: "/", label: "Home" }} />

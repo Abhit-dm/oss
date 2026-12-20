@@ -21,6 +21,7 @@ import { releaseExpiredHotelHolds } from "./hotel-holds.js";
 import { postAutoEntry, todayInIndia } from "./auto-journal.js";
 import { registerSiteRoutes } from "./site-routes.js";
 import { registerCustomerRoutes } from "./customer-routes.js";
+import { registerWishlistRoutes } from "./wishlist-routes.js";
 import {
   addOrderToRoute,
   assertPinCodeServiceable,
@@ -564,6 +565,7 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
     const authenticate = (request: Request) => authenticatedUser(request, auth, config);
     registerDeliveryRoutingRoutes(app, { database, authenticate });
     registerCustomerRoutes(app, { database, authenticate });
+    registerWishlistRoutes(app, { database, authenticate });
     registerBusinessRoutes(app, { database, authenticate });
     registerAdminConsoleRoutes(app, { database, authenticate });
     registerCatalogRoutes(app, { database, authenticate });

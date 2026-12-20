@@ -169,6 +169,16 @@ export const addressApi = {
   remove: (addressId: string) => apiRequest<void>(`/customer/addresses/${addressId}`, { method: "DELETE" }),
 };
 
+export type WishlistItem = { productId: string; name: string; priceMinor: number; inStock: boolean };
+
+export const wishlistApi = {
+  get: (businessId: string) => apiRequest<{ businessId: string; items: WishlistItem[] }>(`/wishlist?businessId=${encodeURIComponent(businessId)}`),
+  add: (businessId: string, productId: string) =>
+    apiRequest<void>("/wishlist", { method: "POST", body: JSON.stringify({ businessId, productId }) }),
+  remove: (businessId: string, productId: string) =>
+    apiRequest<void>(`/wishlist/items?businessId=${encodeURIComponent(businessId)}&productId=${encodeURIComponent(productId)}`, { method: "DELETE" }),
+};
+
 export const orderApi = {
   checkout: (input: { businessId: string; addressId: string; paymentMethod: "cod"; couponCode?: string | null }) =>
     apiRequest<{ id: string; orderNumber: string; status: string }>("/orders/checkout", {
