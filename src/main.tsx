@@ -6,6 +6,7 @@ import "./ui/design/tokens.css";
 import "./ui/design/components.css";
 import "./ui/design/layouts.css";
 import "./ui/design/auth.css";
+import "./ui/design/admin.css";
 import { HomePage } from "./features/home/HomePage";
 import { ProtectedPortal } from "./features/auth/AuthExperience";
 import { SignInPage, StaffSignInPage } from "./features/auth/AuthPages";

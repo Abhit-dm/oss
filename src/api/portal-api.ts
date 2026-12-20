@@ -219,7 +219,53 @@ export const adminApi = {
     apiRequest<void>(`/admin/businesses/${businessId}/status`, { method: "PATCH", body: JSON.stringify({ status, reason }) }),
   recordCashPayment: (businessId: string, input: { amountMinor: number; receiptReference: string }) =>
     apiRequest<void>(`/admin/businesses/${businessId}/cash-payment`, { method: "POST", body: JSON.stringify(input) }),
-  dashboard: () => apiRequest<Record<string, unknown>>("/admin/mobile/dashboard"),
+  dashboard: () => apiRequest<AdminDashboard>("/admin/mobile/dashboard"),
+  auditLogs: () => apiRequest<{ items: AuditLogRow[] }>("/admin/mobile/audit-logs"),
+  supportTickets: () => apiRequest<{ items: SupportTicketRow[] }>("/admin/mobile/support"),
+  systemHealth: () => apiRequest<SystemHealth>("/admin/mobile/system-health"),
+};
+
+export type AdminDashboard = {
+  businesses: { total: number; active: number; pending: number; suspended: number };
+  customers: { total: number };
+  employees: { total: number };
+  affiliates: { total: number; active: number; pending: number };
+  products: { total: number };
+  orders: { total: number; pending: number };
+  subscriptions: { total: number; active: number; expired: number };
+  subscriptionRevenue: { collected: string | number };
+  platformCommissions: { total: string | number };
+  affiliatePayableLiabilities: { payable: string | number };
+  support: { total: number; pending: number };
+  systemIncidents: { open_count: number };
+  generatedAt: string;
+};
+
+export type AuditLogRow = {
+  id: string;
+  actor_id: string | null;
+  action: string;
+  target_type: string;
+  target_id: string | null;
+  reason: string | null;
+  created_at: string;
+};
+
+export type SupportTicketRow = {
+  id: string;
+  ticket_number: string;
+  category: string;
+  description: string;
+  priority: string;
+  status: string;
+  created_at: string;
+};
+
+export type SystemHealth = {
+  api: string;
+  database: string;
+  incidents: { severity: string; source: string; title: string; detail: string | null; created_at: string }[];
+  checkedAt: string;
 };
 
 export const affiliateApi = {

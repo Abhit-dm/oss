@@ -1,0 +1,56 @@
+/* Operations console: the centralised admin dashboard. Shares the sidebar and KPI parts of layouts.css. */
+
+.oss-admin-stack { display: grid; gap: var(--space-5); }
+.oss-admin-two { display: grid; gap: var(--space-5); grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.oss-admin-card-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-3); }
+.oss-admin-card-head h2, .oss-card > h2 { margin: 0; font-size: var(--text-h3); }
+.oss-admin-hint { margin: var(--space-2) 0 0; font-size: var(--text-small); }
+.oss-admin-subhead { margin: var(--space-5) 0 var(--space-2); font-size: var(--text-small); color: var(--color-text-muted); font-weight: 600; }
+.oss-admin-row {
+  display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); flex-wrap: wrap;
+  padding: var(--space-3) 0; border-bottom: 1px solid var(--color-border); font-size: var(--text-small);
+}
+.oss-admin-row:last-child { border-bottom: 0; }
+.oss-admin-receipt { width: 180px; min-height: var(--touch-min); }
+.oss-admin-search { min-width: 240px; flex: 0 1 320px; }
+.oss-admin-search .oss-input { width: 100%; }
+
+.oss-count {
+  display: inline-block; min-width: 24px; padding: 0 6px; border-radius: var(--radius-pill);
+  background: var(--color-surface-muted); color: var(--color-text-muted); font-size: var(--text-caption); font-weight: 700; text-align: center;
+}
+.oss-kpi-hint { display: block; margin-top: 2px; font-size: var(--text-caption); color: var(--color-text-muted); }
+.oss-ok { color: var(--color-success); }
+.oss-bad { color: var(--color-error); }
+.oss-pill-danger { background: var(--color-error-tint); color: var(--color-error); }
+
+.oss-filter-tabs { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-4); }
+.oss-filter-tabs button {
+  min-height: var(--touch-min); padding: 0 var(--space-4); border-radius: var(--radius-pill); border: 1px solid var(--color-border);
+  background: var(--color-surface); font: inherit; font-size: var(--text-small); font-weight: 600; color: var(--color-text); cursor: pointer;
+  display: inline-flex; align-items: center; gap: var(--space-2);
+}
+.oss-filter-tabs button[aria-pressed="true"] { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); }
+.oss-filter-tabs button[aria-pressed="true"] .oss-count { background: rgba(255, 255, 255, 0.22); color: var(--color-on-primary); }
+.oss-filter-tabs button:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+
+.oss-table-wrap { overflow-x: auto; }
+.oss-table td.num { white-space: nowrap; }
+
+.oss-attention { list-style: none; margin: 0; padding: 0; display: grid; }
+.oss-attention li {
+  display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); flex-wrap: wrap;
+  padding: var(--space-3) 0; border-bottom: 1px solid var(--color-border); font-size: var(--text-small);
+}
+.oss-attention li:last-child { border-bottom: 0; }
+
+.oss-bars { display: grid; gap: var(--space-3); }
+.oss-bar-row { display: grid; grid-template-columns: 90px minmax(0, 1fr) 40px; align-items: center; gap: var(--space-3); font-size: var(--text-small); }
+.oss-bar-row strong { text-align: right; }
+.oss-bar-track { height: 10px; border-radius: var(--radius-pill); background: var(--color-surface-muted); overflow: hidden; }
+.oss-bar-fill { height: 100%; border-radius: var(--radius-pill); background: var(--color-primary); transition: width var(--duration) var(--ease); }
+
+@media (max-width: 899px) {
+  .oss-admin-two { grid-template-columns: minmax(0, 1fr); }
+  .oss-admin-search { flex-basis: 100%; min-width: 0; }
+}
