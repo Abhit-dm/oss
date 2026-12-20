@@ -92,6 +92,11 @@ export function SignInPage({ mode }: { mode: AuthMode }) {
   );
 }
 
+// The business owner account step shown at the start of registration.
+export function BusinessSignUpCard() {
+  return <CodeAuth mode="register" role="business_owner" />;
+}
+
 export function StaffSignInPage() {
   const [mobile, setMobile] = useState("");
   const [password, setPassword] = useState("");

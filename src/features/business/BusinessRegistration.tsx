@@ -11,6 +11,7 @@ import {
 } from "../../api/auth-api";
 import { businessApi } from "../../api/portal-api";
 import { Header } from "../../ui/Header";
+import { BusinessSignUpCard } from "../auth/AuthPages";
 
 type Category = { id: string; code: string; name: string; businessKind: "product" | "service"; active: boolean };
 type Plan = { id: string; name: string; amount_minor: string | number; currency: string; billing_cycle: string | null; description: string | null };
@@ -102,15 +103,24 @@ export function BusinessRegistrationGate() {
     return (
       <>
         <Header />
-        <main className="oss-page">
-          <section className="oss-auth-card" style={{ margin: "32px auto" }} aria-labelledby="signin-title">
-            <h1 id="signin-title">Sign in to register your business</h1>
-            <p className="oss-auth-lead">Create a business owner account or sign in first. Your registration is saved to that account.</p>
-            <div className="oss-auth-foot">
-              <a className="oss-btn oss-btn-primary oss-btn-block" href="/register?role=business_owner">Create a business owner account</a>
-              <a className="oss-auth-link" href="/login?role=business_owner">Already registered? Sign in</a>
-            </div>
-          </section>
+        <main className="oss-page oss-start">
+          <div className="oss-start-grid">
+            <section aria-labelledby="start-title">
+              <span className="oss-start-eyebrow">Sell on OSS</span>
+              <h1 id="start-title">Start selling in your neighbourhood</h1>
+              <p className="oss-start-lead">Set up your shop in about ten minutes. Nearby customers order from you and pay cash when the order arrives.</p>
+              <ol className="oss-start-steps">
+                <li><strong>Create your account</strong><span>Your mobile number and a one-time code.</span></li>
+                <li><strong>Tell us about your business</strong><span>Name, category, and GST details if you have them.</span></li>
+                <li><strong>Choose where you deliver</strong><span>Enter the pincodes you serve.</span></li>
+                <li><strong>Pay ₹999 in cash and go live</strong><span>OSS records your receipt, reviews your shop and approves it.</span></li>
+              </ol>
+              <p className="oss-muted oss-start-note">You can save your progress and come back at any step.</p>
+            </section>
+            <section aria-label="Create your business owner account">
+              <BusinessSignUpCard />
+            </section>
+          </div>
         </main>
       </>
     );

@@ -30,16 +30,25 @@ export class DevelopmentOtpProvider implements OtpProvider {
 }
 
 export class DemoAllowlistOtpProvider implements OtpProvider {
-  async send(phone: string, _code: string): Promise<{ testCode?: string }> {
-    // Only allowlisted numbers ever see the fixed code; other challenges carry no test code.
-    return DEMO_ALLOWLIST_PHONES.has(phone) ? { testCode: DEVELOPMENT_CODE } : {};
+  async send(_phone: string, code: string): Promise<{ testCode?: string }> {
+    // Only the fixed code is shown as a test code; random codes (staff invitations) are never shown.
+    return code === DEVELOPMENT_CODE ? { testCode: DEVELOPMENT_CODE } : {};
   }
 }
 
-// Whether a code may be issued at all for this phone under the configured provider mode.
-export function issuesFixedCodeFor(mode: AppConfig["otpProvider"], phone: string): boolean {
+// Whether the fixed code may be issued for this challenge under the configured provider mode.
+// Demo accounts may sign in with it. A new number may sign up with it, but a number that already
+// has an account never gets it, so existing accounts cannot be taken over.
+export function issuesFixedCodeFor(
+  mode: AppConfig["otpProvider"],
+  phone: string,
+  purpose: "login" | "register",
+  accountExists: boolean,
+): boolean {
   if (mode === "development") return true;
-  return mode === "demo-allowlist" && DEMO_ALLOWLIST_PHONES.has(phone);
+  if (mode !== "demo-allowlist") return false;
+  if (DEMO_ALLOWLIST_PHONES.has(phone)) return true;
+  return purpose === "register" && !accountExists;
 }
 
 export function generateDevelopmentOtp(): string {

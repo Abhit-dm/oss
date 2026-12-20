@@ -107,7 +107,11 @@ export class AuthService {
     const now = new Date();
     const id = randomUUID();
     const provider = this.otpProvider;
-    const otp = provider && issuesFixedCodeFor(this.config.otpProvider, phone) ? generateDevelopmentOtp() : "";
+    const accountExists = (await this.repository.findPasswordAccount(phone)) !== null;
+    if (input.purpose === "register" && accountExists) {
+      throw new AuthError("ACCOUNT_EXISTS", 409, "An account already uses this mobile number. Sign in instead.");
+    }
+    const otp = provider && issuesFixedCodeFor(this.config.otpProvider, phone, input.purpose, accountExists) ? generateDevelopmentOtp() : "";
     if (!otp || !provider) throw new AuthError("OTP_PROVIDER_UNAVAILABLE", 503, "Mobile sign-in is not open for this number yet. Please try again later.");
     const expiresAt = new Date(now.getTime() + this.config.otpTtlSeconds * 1000);
     const resendAfter = new Date(now.getTime() + this.config.otpResendCooldownSeconds * 1000);

@@ -66,6 +66,25 @@
 .oss-app-links { display: grid; gap: var(--space-2); border-top: 1px solid var(--color-border); padding-top: var(--space-5); }
 .oss-app-links p { font-size: var(--text-small); }
 
+/* Sell on OSS: start page for a new business owner */
+.oss-start-grid { display: grid; gap: var(--space-10); grid-template-columns: minmax(0, 1fr) minmax(0, 440px); align-items: start; max-width: 1040px; margin: 0 auto; }
+.oss-start-eyebrow { display: inline-block; font-size: var(--text-caption); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-primary); }
+.oss-start h1 { font-size: var(--text-display); line-height: 1.1; margin: var(--space-3) 0 var(--space-4); }
+.oss-start-lead { font-size: var(--text-body); color: var(--color-text-muted); max-width: 52ch; margin: 0; }
+.oss-start-steps { list-style: none; padding: 0; margin: var(--space-8) 0 var(--space-4); display: grid; gap: var(--space-5); counter-reset: step; }
+.oss-start-steps li { display: grid; gap: 2px; padding-left: 52px; position: relative; counter-increment: step; }
+.oss-start-steps li::before {
+  content: counter(step); position: absolute; left: 0; top: 0; width: 36px; height: 36px; border-radius: var(--radius-pill);
+  display: grid; place-items: center; background: var(--color-primary-tint); color: var(--color-primary); font-weight: 700;
+}
+.oss-start-steps strong { font-size: var(--text-body); }
+.oss-start-steps span { color: var(--color-text-muted); font-size: var(--text-small); }
+.oss-start-note { font-size: var(--text-small); }
+@media (max-width: 899px) {
+  .oss-start-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
+  .oss-start h1 { font-size: var(--text-h1); }
+}
+
 /* Affiliate dashboard */
 .oss-share { display: grid; gap: var(--space-4); }
 .oss-share-row { display: flex; gap: var(--space-3); flex-wrap: wrap; align-items: center; }
