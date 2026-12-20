@@ -1,132 +1,449 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { ArrowLeft, ArrowRight, Check, Banknote } from "lucide-react";
 import {
   createBusinessRegistration,
   getBusinessCategories,
+  getCurrentUser,
   getSubscriptionPlans,
   submitBusinessRegistration,
   updateBusinessRegistration,
-  AuthApiError,
-  getCurrentUser,
   type AuthUser,
 } from "../../api/auth-api";
+import { businessApi } from "../../api/portal-api";
+import { Header } from "../../ui/Header";
 
-type Category = { id:string; code:string; name:string; businessKind:"product"|"service"; active:boolean };
-type Plan = { id:string; name:string; amount_minor:string|number; currency:string; billing_cycle:string|null; gst_percent:string|number; description:string|null };
+type Category = { id: string; code: string; name: string; businessKind: "product" | "service"; active: boolean };
+type Plan = { id: string; name: string; amount_minor: string | number; currency: string; billing_cycle: string | null; description: string | null };
 
-export function BusinessRegistrationPage({ user }: { user: AuthUser }) {
-  const [categories,setCategories] = useState<Category[]>([]);
-  const [plans,setPlans] = useState<Plan[]>([]);
-  const [kind,setKind] = useState<"product"|"service">("product");
-  const [categoryId,setCategoryId] = useState("");
-  const [name,setName] = useState("");
-  const [description,setDescription] = useState("");
-  const [businessId,setBusinessId] = useState("");
-  const [step,setStep] = useState(1);
-  const [error,setError] = useState("");
-  const [status,setStatus] = useState("");
+type Draft = {
+  kind: "product" | "service";
+  categoryId: string;
+  name: string;
+  description: string;
+  establishmentDate: string;
+  registrationType: string;
+  gstRegistered: boolean;
+  gstin: string;
+  pan: string;
+  registrationNumber: string;
+  subdomain: string;
+  websiteEmail: string;
+  websitePhone: string;
+  whatsapp: string;
+  pinCodes: string;
+  planId: string;
+};
 
-  useEffect(() => {
-    Promise.all([getBusinessCategories(),getSubscriptionPlans()])
-      .then(([categoriesResult,plansResult]) => { setCategories(categoriesResult.items); setPlans(plansResult.items); })
-      .catch((caught) => setError(caught instanceof Error ? caught.message : "Could not load registration options."));
-  }, []);
+const emptyDraft: Draft = {
+  kind: "product",
+  categoryId: "",
+  name: "",
+  description: "",
+  establishmentDate: "",
+  registrationType: "",
+  gstRegistered: false,
+  gstin: "",
+  pan: "",
+  registrationNumber: "",
+  subdomain: "",
+  websiteEmail: "",
+  websitePhone: "",
+  whatsapp: "",
+  pinCodes: "",
+  planId: "",
+};
 
-  async function createDraft(event:FormEvent) {
-    event.preventDefault(); setError("");
-    try {
-      const result = await createBusinessRegistration({name,categoryId,businessKind:kind,description});
-      setBusinessId(result.id); setStep(2);
-    } catch(caught) { setError(caught instanceof AuthApiError ? caught.message : String(caught)); }
-  }
+const stepNames = ["Business", "Legal details", "Contact", "Delivery areas", "Plan and review"] as const;
 
-  async function saveProfile(event:FormEvent) {
-    event.preventDefault(); setError("");
-    const form = new FormData(event.currentTarget as HTMLFormElement);
-    try {
-      await updateBusinessRegistration(businessId,{
-        establishmentDate:String(form.get("establishmentDate") || "") || null,
-        registrationType:String(form.get("registrationType") || "") || null,
-        gstRegistered:form.get("gstRegistered")==="on",
-        gstin:String(form.get("gstin") || "") || null,
-        pan:String(form.get("pan") || "") || null,
-        registrationNumber:String(form.get("registrationNumber") || "") || null,
-        requestedSubdomain:String(form.get("subdomain") || "") || null,
-        websiteEmail:String(form.get("websiteEmail") || "") || null,
-        websitePhone:String(form.get("websitePhone") || "") || null,
-        whatsapp:String(form.get("whatsapp") || "") || null,
-      });
-      setStep(3);
-    } catch(caught) { setError(caught instanceof AuthApiError ? caught.message : String(caught)); }
-  }
+// The server stores the whole details block each time, so every save sends all fields.
+function detailsPayload(draft: Draft): Record<string, unknown> {
+  return {
+    establishmentDate: draft.establishmentDate || null,
+    registrationType: draft.registrationType.trim() || null,
+    gstRegistered: draft.gstRegistered,
+    gstin: draft.gstin.trim().toUpperCase() || null,
+    pan: draft.pan.trim().toUpperCase() || null,
+    registrationNumber: draft.registrationNumber.trim() || null,
+    requestedSubdomain: draft.subdomain.trim().toLowerCase() || null,
+    websiteEmail: draft.websiteEmail.trim() || null,
+    websitePhone: draft.websitePhone.trim() || null,
+    whatsapp: draft.whatsapp.trim() || null,
+  };
+}
 
-  async function submit(event:FormEvent) {
-    event.preventDefault(); setError("");
-    const planId = String(new FormData(event.currentTarget as HTMLFormElement).get("plan") || "");
-    try {
-      const result = await submitBusinessRegistration(businessId,planId);
-      setStatus(result.status);
-    } catch(caught) { setError(caught instanceof AuthApiError ? caught.message : String(caught)); }
-  }
+function parsePinCodes(text: string): string[] | null {
+  const codes = text.split(/[\s,]+/).map((code) => code.trim()).filter(Boolean);
+  if (codes.length === 0 || !codes.every((code) => /^\d{6}$/.test(code))) return null;
+  return [...new Set(codes)];
+}
 
-  const filteredCategories = categories.filter((category) => category.businessKind === kind);
-  return (
-    <main className="auth-page business-registration-page">
-      <section className="auth-page-card wide-auth-card">
-        <a className="auth-brand" href="/">OSS <span>ONE STOP SOLUTIONS</span></a>
-        <span className="section-kicker">BUSINESS ONBOARDING</span>
-        <h1>Register your business</h1>
-        <p>Signed in as {user.fullName}. Your verified account will be linked to this registration.</p>
-        <div className="registration-progress" aria-label="Registration progress">
-          {[1,2,3].map((item)=><span className={step>=item?"active":""} key={item}>Step {item}</span>)}
-        </div>
-        {error && <p className="login-error" role="alert">{error}</p>}
-        {step===1 && (
-          <form className="login-form" onSubmit={createDraft}>
-            <div className="auth-mode-switch">
-              <button type="button" className={kind==="product"?"selected":""} onClick={()=>{setKind("product");setCategoryId("");}}>Product-based</button>
-              <button type="button" className={kind==="service"?"selected":""} onClick={()=>{setKind("service");setCategoryId("");}}>Service-based</button>
-            </div>
-            <label>Business name<input value={name} onChange={(event)=>setName(event.target.value)} required maxLength={160}/></label>
-            <label>Category<select value={categoryId} onChange={(event)=>setCategoryId(event.target.value)} required><option value="">Select category</option>{filteredCategories.map((category)=><option value={category.id} key={category.id}>{category.name}</option>)}</select></label>
-            <label>Description<textarea value={description} onChange={(event)=>setDescription(event.target.value)} maxLength={2000}/></label>
-            <button className="button-primary full-button" type="submit">Save draft and continue</button>
-          </form>
-        )}
-        {step===2 && (
-          <form className="login-form" onSubmit={saveProfile}>
-            <label>Establishment date<input name="establishmentDate" type="date"/></label>
-            <label>Registration type<input name="registrationType"/></label>
-            <label><input name="gstRegistered" type="checkbox"/> GST registered</label>
-            <label>GSTIN<input name="gstin" maxLength={15}/></label>
-            <label>PAN<input name="pan" maxLength={10}/></label>
-            <label>Business registration number<input name="registrationNumber"/></label>
-            <label>Desired subdomain<input name="subdomain" placeholder="your-business"/></label>
-            <label>Business email<input name="websiteEmail" type="email"/></label>
-            <label>Website contact number<input name="websitePhone"/></label>
-            <label>WhatsApp number<input name="whatsapp"/></label>
-            <button className="button-primary full-button" type="submit">Save and continue</button>
-          </form>
-        )}
-        {step===3 && (
-          <>
-            <form className="login-form" onSubmit={submit}>
-              <label>Subscription plan<select name="plan" required><option value="">Select plan</option>{plans.map((plan)=><option value={plan.id} key={plan.id}>{plan.name} — {plan.currency} {Number(plan.amount_minor)/100}{plan.billing_cycle ? ` / ${plan.billing_cycle}` : " — billing cycle to be configured"}</option>)}</select></label>
-              <label><input type="checkbox" required/> I accept the applicable terms and conditions.</label>
-              <button className="button-primary full-button" type="submit">Submit registration</button>
-            </form>
-            {status && <div className="registration-status" role="status"><strong>Status: {status}</strong><p>Pay the ₹999 subscription fee in cash at the OSS office. OSS staff record the receipt and then review your business.</p></div>}
-          </>
-        )}
-      </section>
-    </main>
-  );
+function rupees(amountMinor: string | number): string {
+  return `₹${(Number(amountMinor) / 100).toLocaleString("en-IN")}`;
+}
+
+function messageFor(caught: unknown): string {
+  if (caught instanceof Error && caught.message) return caught.message;
+  return "We could not save this step. Please try again.";
 }
 
 export function BusinessRegistrationGate() {
-  const [user,setUser] = useState<AuthUser|null>(null);
-  const [error,setError] = useState("");
-  useEffect(()=>{ getCurrentUser().then((result)=>setUser(result.user)).catch(()=>setError("Please sign in before registering a business.")); },[]);
-  if(error) return <main className="auth-page"><section className="auth-page-card"><h1>Sign in required</h1><p role="alert">{error}</p><a className="button-primary full-button" href="/login">Go to sign in</a></section></main>;
-  if(!user) return <main className="auth-page"><p role="status">Checking your OSS session…</p></main>;
-  return <BusinessRegistrationPage user={user}/>;
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [checked, setChecked] = useState(false);
+
+  useEffect(() => {
+    getCurrentUser()
+      .then((result) => setUser(result.user))
+      .catch(() => setUser(null))
+      .finally(() => setChecked(true));
+  }, []);
+
+  if (!checked) return <main className="oss-page"><p role="status">Checking your OSS session…</p></main>;
+  if (!user) {
+    return (
+      <>
+        <Header />
+        <main className="oss-page">
+          <section className="oss-auth-card" style={{ margin: "32px auto" }} aria-labelledby="signin-title">
+            <h1 id="signin-title">Sign in to register your business</h1>
+            <p className="oss-auth-lead">Create a business owner account or sign in first. Your registration is saved to that account.</p>
+            <div className="oss-auth-foot">
+              <a className="oss-btn oss-btn-primary oss-btn-block" href="/register?role=business_owner">Create a business owner account</a>
+              <a className="oss-auth-link" href="/login?role=business_owner">Already registered? Sign in</a>
+            </div>
+          </section>
+        </main>
+      </>
+    );
+  }
+  return <BusinessRegistrationWizard user={user} />;
+}
+
+export function BusinessRegistrationWizard({ user }: { user: AuthUser }) {
+  const [step, setStep] = useState(0);
+  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [businessId, setBusinessId] = useState("");
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [submittedStatus, setSubmittedStatus] = useState("");
+  const [loadError, setLoadError] = useState("");
+
+  useEffect(() => {
+    Promise.all([getBusinessCategories(), getSubscriptionPlans()])
+      .then(([categoriesResult, plansResult]) => {
+        setCategories(categoriesResult.items);
+        setPlans(plansResult.items);
+      })
+      .catch((caught) => setLoadError(messageFor(caught)));
+  }, []);
+
+  function change<K extends keyof Draft>(key: K, value: Draft[K]) {
+    setDraft((current) => ({ ...current, [key]: value }));
+    setError("");
+  }
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    setError("");
+    try {
+      await action();
+    } catch (caught) {
+      setError(messageFor(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function saveBusiness(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (businessId) {
+      setStep(1);
+      return;
+    }
+    void run(async () => {
+      const created = await createBusinessRegistration({
+        name: draft.name.trim(),
+        categoryId: draft.categoryId,
+        businessKind: draft.kind,
+        description: draft.description.trim() || null,
+      });
+      setBusinessId(created.id);
+      setStep(1);
+    });
+  }
+
+  function saveDetails(event: FormEvent<HTMLFormElement>, next: number) {
+    event.preventDefault();
+    void run(async () => {
+      await updateBusinessRegistration(businessId, detailsPayload(draft));
+      setStep(next);
+    });
+  }
+
+  function saveAreas(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void run(async () => {
+      const codes = parsePinCodes(draft.pinCodes);
+      if (!codes) throw new Error("Enter 6-digit pincodes, separated by commas.");
+      await businessApi.savePincodes(businessId, codes);
+      setStep(4);
+    });
+  }
+
+  function submitRegistration(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void run(async () => {
+      const result = await submitBusinessRegistration(businessId, draft.planId);
+      setSubmittedStatus(result.status);
+    });
+  }
+
+  const categoriesForKind = categories.filter((category) => category.businessKind === draft.kind);
+  const selectedPlan = plans.find((plan) => plan.id === draft.planId);
+  const selectedCategory = categories.find((category) => category.id === draft.categoryId);
+  const pinCodeCount = parsePinCodes(draft.pinCodes)?.length ?? 0;
+
+  return (
+    <>
+      <Header />
+      <main className="oss-page oss-wizard-page">
+        <div className="oss-page-head">
+          <div>
+            <h1>Register your business</h1>
+            <p className="oss-muted">Signed in as {user.fullName}. Five short steps. Your shop goes live after the cash payment and OSS review.</p>
+          </div>
+        </div>
+        {loadError && <p className="oss-alert oss-alert-error" role="alert">{loadError}</p>}
+        <div className="oss-wizard">
+          <ol className="oss-wizard-steps" aria-label="Registration steps">
+            {stepNames.map((name, index) => {
+              const state = index < step || submittedStatus ? "done" : index === step ? "current" : "todo";
+              return (
+                <li key={name} className={`oss-wizard-step oss-wizard-step-${state}`} aria-current={index === step && !submittedStatus ? "step" : undefined}>
+                  <span className="oss-wizard-step-num">{state === "done" ? <Check size={14} aria-hidden="true" /> : index + 1}</span>
+                  <span>{name}</span>
+                </li>
+              );
+            })}
+          </ol>
+
+          <section className="oss-card oss-wizard-panel" aria-live="polite">
+            {submittedStatus ? (
+              <SubmittedPanel status={submittedStatus} planName={selectedPlan?.name} />
+            ) : (
+              <>
+                <h2 className="oss-wizard-title">{stepNames[step]}</h2>
+                {step === 0 && (
+                  <form className="oss-wizard-form" onSubmit={saveBusiness}>
+                    <fieldset className="oss-wizard-fieldset" disabled={Boolean(businessId)}>
+                      <div className="oss-choice-group" role="radiogroup" aria-label="Business type">
+                        <ChoiceCard
+                          selected={draft.kind === "product"}
+                          title="I sell products"
+                          text="Shops, kitchens, stores. Customers order and pay cash on delivery."
+                          onSelect={() => { change("kind", "product"); change("categoryId", ""); }}
+                        />
+                        <ChoiceCard
+                          selected={draft.kind === "service"}
+                          title="I offer services"
+                          text="Repairs, salons, home services. Customers book and pay cash."
+                          onSelect={() => { change("kind", "service"); change("categoryId", ""); }}
+                        />
+                      </div>
+                      <label className="oss-field">
+                        Business name
+                        <input className="oss-input" value={draft.name} maxLength={160} required onChange={(event) => change("name", event.target.value)} />
+                      </label>
+                      <label className="oss-field">
+                        Category
+                        <select className="oss-input" value={draft.categoryId} required onChange={(event) => change("categoryId", event.target.value)}>
+                          <option value="">Choose a category</option>
+                          {categoriesForKind.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+                        </select>
+                      </label>
+                      <label className="oss-field">
+                        Short description <span className="oss-field-hint">(optional, shown to customers)</span>
+                        <textarea className="oss-input oss-textarea" value={draft.description} maxLength={2000} rows={3} onChange={(event) => change("description", event.target.value)} />
+                      </label>
+                    </fieldset>
+                    <WizardNav busy={busy} error={error} canBack={false} nextLabel={businessId ? "Continue" : "Save and continue"} />
+                  </form>
+                )}
+
+                {step === 1 && (
+                  <form className="oss-wizard-form" onSubmit={(event) => saveDetails(event, 2)}>
+                    <label className="oss-field">
+                      Date the business started <span className="oss-field-hint">(optional)</span>
+                      <input className="oss-input" type="date" value={draft.establishmentDate} onChange={(event) => change("establishmentDate", event.target.value)} />
+                    </label>
+                    <label className="oss-field">
+                      Business type <span className="oss-field-hint">(for example proprietorship, partnership, private limited)</span>
+                      <input className="oss-input" value={draft.registrationType} maxLength={80} onChange={(event) => change("registrationType", event.target.value)} />
+                    </label>
+                    <label className="oss-check">
+                      <input type="checkbox" checked={draft.gstRegistered} onChange={(event) => change("gstRegistered", event.target.checked)} />
+                      <span>We are registered for GST</span>
+                    </label>
+                    {draft.gstRegistered && (
+                      <label className="oss-field">
+                        GSTIN
+                        <input className="oss-input" value={draft.gstin} maxLength={15} onChange={(event) => change("gstin", event.target.value)} />
+                      </label>
+                    )}
+                    <label className="oss-field">
+                      PAN <span className="oss-field-hint">(optional)</span>
+                      <input className="oss-input" value={draft.pan} maxLength={10} onChange={(event) => change("pan", event.target.value)} />
+                    </label>
+                    <label className="oss-field">
+                      Registration number <span className="oss-field-hint">(optional, shop or trade licence)</span>
+                      <input className="oss-input" value={draft.registrationNumber} maxLength={60} onChange={(event) => change("registrationNumber", event.target.value)} />
+                    </label>
+                    <WizardNav busy={busy} error={error} onBack={() => setStep(0)} />
+                  </form>
+                )}
+
+                {step === 2 && (
+                  <form className="oss-wizard-form" onSubmit={(event) => saveDetails(event, 3)}>
+                    <label className="oss-field">
+                      Business email <span className="oss-field-hint">(optional)</span>
+                      <input className="oss-input" type="email" value={draft.websiteEmail} maxLength={254} onChange={(event) => change("websiteEmail", event.target.value)} />
+                    </label>
+                    <label className="oss-field">
+                      Phone number for customers <span className="oss-field-hint">(optional)</span>
+                      <input className="oss-input" type="tel" value={draft.websitePhone} maxLength={20} onChange={(event) => change("websitePhone", event.target.value)} />
+                    </label>
+                    <label className="oss-field">
+                      WhatsApp number <span className="oss-field-hint">(optional)</span>
+                      <input className="oss-input" type="tel" value={draft.whatsapp} maxLength={20} onChange={(event) => change("whatsapp", event.target.value)} />
+                    </label>
+                    <label className="oss-field">
+                      Your web address <span className="oss-field-hint">(optional, letters, numbers and dashes)</span>
+                      <span className="oss-subdomain">
+                        <input className="oss-input" value={draft.subdomain} maxLength={40} placeholder="your-shop" onChange={(event) => change("subdomain", event.target.value)} />
+                        <span>.oss.abhitcare.cloud</span>
+                      </span>
+                    </label>
+                    <WizardNav busy={busy} error={error} onBack={() => setStep(1)} />
+                  </form>
+                )}
+
+                {step === 3 && (
+                  <form className="oss-wizard-form" onSubmit={saveAreas}>
+                    <label className="oss-field">
+                      Pincodes you deliver to
+                      <textarea className="oss-input oss-textarea" rows={3} required value={draft.pinCodes} placeholder="560001, 560002, 560034"
+                        onChange={(event) => change("pinCodes", event.target.value)} />
+                      <span className="oss-field-hint">Separate pincodes with commas. Customers outside these areas cannot place orders with you.</span>
+                    </label>
+                    <p className="oss-muted">{pinCodeCount > 0 ? `${pinCodeCount} pincode${pinCodeCount === 1 ? "" : "s"} ready to save.` : "Enter at least one pincode."}</p>
+                    <WizardNav busy={busy} error={error} onBack={() => setStep(2)} nextLabel="Save areas and continue" />
+                  </form>
+                )}
+
+                {step === 4 && (
+                  <form className="oss-wizard-form" onSubmit={submitRegistration}>
+                    <dl className="oss-review">
+                      <ReviewRow label="Business">{draft.name} · {draft.kind === "product" ? "Products" : "Services"}</ReviewRow>
+                      <ReviewRow label="Category">{selectedCategory?.name ?? "Not chosen"}</ReviewRow>
+                      <ReviewRow label="GST">{draft.gstRegistered ? `Registered${draft.gstin ? ` · ${draft.gstin.toUpperCase()}` : ""}` : "Not registered"}</ReviewRow>
+                      <ReviewRow label="Web address">{draft.subdomain ? `${draft.subdomain.toLowerCase()}.oss.abhitcare.cloud` : "Not requested"}</ReviewRow>
+                      <ReviewRow label="Delivery areas">{pinCodeCount} pincode{pinCodeCount === 1 ? "" : "s"}</ReviewRow>
+                    </dl>
+                    <label className="oss-field">
+                      Subscription plan
+                      <select className="oss-input" required value={draft.planId} onChange={(event) => change("planId", event.target.value)}>
+                        <option value="">Choose a plan</option>
+                        {plans.map((plan) => (
+                          <option key={plan.id} value={plan.id}>
+                            {plan.name} · {rupees(plan.amount_minor)}{plan.billing_cycle ? ` / ${plan.billing_cycle}` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <div className="oss-cash-note">
+                      <Banknote size={20} aria-hidden="true" />
+                      <div>
+                        <strong>Pay in cash at the OSS office</strong>
+                        <p>The business plan is ₹999 and is paid in cash only. OSS staff record your receipt, then review and approve your business.</p>
+                      </div>
+                    </div>
+                    <label className="oss-check">
+                      <input type="checkbox" required />
+                      <span>I agree to the OSS seller terms and confirm these details are correct.</span>
+                    </label>
+                    <WizardNav busy={busy} error={error} onBack={() => setStep(3)} nextLabel="Submit registration" />
+                  </form>
+                )}
+              </>
+            )}
+          </section>
+        </div>
+      </main>
+    </>
+  );
+}
+
+function ChoiceCard({ selected, title, text, onSelect }: { selected: boolean; title: string; text: string; onSelect: () => void }) {
+  return (
+    <button type="button" role="radio" aria-checked={selected} className={`oss-choice${selected ? " oss-choice-selected" : ""}`} onClick={onSelect}>
+      <strong>{title}</strong>
+      <span>{text}</span>
+    </button>
+  );
+}
+
+function ReviewRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="oss-review-row">
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+function WizardNav({
+  busy,
+  error,
+  onBack,
+  canBack = true,
+  nextLabel = "Save and continue",
+}: {
+  busy: boolean;
+  error: string;
+  onBack?: () => void;
+  canBack?: boolean;
+  nextLabel?: string;
+}) {
+  return (
+    <>
+      {error && <p className="oss-field-error" role="alert">{error}</p>}
+      <div className="oss-wizard-nav">
+        {canBack && onBack ? (
+          <button type="button" className="oss-btn oss-btn-ghost" onClick={onBack} disabled={busy}>
+            <ArrowLeft size={16} aria-hidden="true" /> Back
+          </button>
+        ) : <span />}
+        <button type="submit" className="oss-btn oss-btn-primary" disabled={busy}>
+          {busy ? "Saving…" : nextLabel} {!busy && <ArrowRight size={16} aria-hidden="true" />}
+        </button>
+      </div>
+    </>
+  );
+}
+
+function SubmittedPanel({ status, planName }: { status: string; planName?: string }) {
+  return (
+    <div className="oss-submitted" role="status">
+      <span className="oss-role-icon"><Check size={22} aria-hidden="true" /></span>
+      <h2 className="oss-wizard-title">Registration submitted</h2>
+      <p>Status: <strong>{status}</strong>{planName ? ` · Plan: ${planName}` : ""}</p>
+      <ol className="oss-plain-steps">
+        <li>Pay ₹999 in cash at the OSS office.</li>
+        <li>OSS staff record your receipt.</li>
+        <li>OSS reviews your business and approves it. You get access to your dashboard.</li>
+      </ol>
+      <a className="oss-btn oss-btn-outline" href="/">Back to OSS home</a>
+    </div>
+  );
 }

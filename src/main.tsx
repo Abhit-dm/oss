@@ -5,8 +5,10 @@ import "./ui/base.css";
 import "./ui/design/tokens.css";
 import "./ui/design/components.css";
 import "./ui/design/layouts.css";
+import "./ui/design/auth.css";
 import { HomePage } from "./features/home/HomePage";
-import { AuthExperiencePage, ProtectedPortal } from "./features/auth/AuthExperience";
+import { ProtectedPortal } from "./features/auth/AuthExperience";
+import { SignInPage, StaffSignInPage } from "./features/auth/AuthPages";
 import { BusinessRegistrationGate } from "./features/business/BusinessRegistration";
 import { BusinessDashboardPage } from "./features/business/BusinessDashboard";
 import { ShopPage } from "./features/shop/ShopPage";
@@ -25,15 +27,15 @@ import { BillingPage } from "./features/modules/Billing";
 import { FleetPage } from "./features/modules/Fleet";
 
 const pathname = window.location.pathname;
-const authMode = pathname === "/register" ? "register" : "login";
 const protectedPaths = new Set(["/crm", "/vendor"]);
 
 const siteSubdomain = siteSubdomainFromLocation(window.location.hostname, pathname);
 
 const pages: Record<string, React.ReactElement> = {
   "/": <HomePage />,
-  "/login": <AuthExperiencePage mode={authMode} />,
-  "/register": <AuthExperiencePage mode={authMode} />,
+  "/login": <SignInPage mode="login" />,
+  "/register": <SignInPage mode="register" />,
+  "/staff-login": <StaffSignInPage />,
   "/register-business": <BusinessRegistrationGate />,
   "/business": <BusinessDashboardPage />,
   "/shop": <ShopPage />,
