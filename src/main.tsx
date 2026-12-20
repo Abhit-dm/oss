@@ -15,6 +15,7 @@ import { BusinessRegistrationGate } from "./features/business/BusinessRegistrati
 import { BusinessDashboardPage } from "./features/business/BusinessDashboard";
 import { ShopPage } from "./features/shop/ShopPage";
 import { TrackOrderPage } from "./features/shop/TrackOrderPage";
+import { OrdersPage } from "./features/shop/OrdersPage";
 import { DeliveryPage } from "./features/delivery/DeliveryPage";
 import { AdminPortalPage } from "./features/admin/AdminPortal";
 import { AffiliatePortalPage } from "./features/affiliate/AffiliatePortal";
@@ -45,6 +46,7 @@ const pages: Record<string, React.ReactElement> = {
   "/business": <BusinessDashboardPage />,
   "/shop": <ShopPage />,
   "/track": <TrackOrderPage />,
+  "/orders": <OrdersPage />,
   "/transport": <DeliveryPage />,
   "/delivery": <DeliveryPage />,
   "/admin": <AdminPortalPage />,

@@ -189,6 +189,39 @@ export const orderApi = {
     apiRequest<{ items: OrderSummary[] }>(businessId ? `/orders?businessId=${encodeURIComponent(businessId)}` : "/orders"),
 };
 
+export type OrderHistoryItem = {
+  id: string;
+  order_number: string;
+  status: string;
+  payment_status: string;
+  payable_minor: Money;
+  created_at: string;
+  business_id: string;
+  business_name: string;
+  item_count: number;
+};
+
+export type OrderLine = {
+  product_id: string;
+  variant_id: string | null;
+  product_name: string;
+  unit_price_minor: Money;
+  quantity: number;
+  line_total_minor: Money;
+};
+
+export const orderHistoryApi = {
+  list: () => apiRequest<{ items: OrderHistoryItem[] }>("/customer/order-history"),
+  detail: (orderId: string) => apiRequest<{ order: OrderHistoryItem & { subtotal_minor: Money; tax_minor: Money; discount_minor: Money }; items: OrderLine[] }>(`/customer/orders/${orderId}`),
+  reorder: (orderId: string) =>
+    apiRequest<{ businessId: string; added: string[]; skipped: { name: string; reason: string }[] }>(`/customer/orders/${orderId}/reorder`, { method: "POST" }),
+};
+
+export const cartsApi = {
+  /** Stores the customer has items in. */
+  list: () => apiRequest<{ items: { business_id: string; business_name: string; item_count: number }[] }>("/carts"),
+};
+
 export const marketplaceApi = {
   products: (pinCode?: string) =>
     apiRequest<{ items: Product[] }>(pinCode ? `/marketplace/products?pinCode=${encodeURIComponent(pinCode)}` : "/marketplace/products"),

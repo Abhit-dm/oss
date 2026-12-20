@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { errorMessage, rupees } from "../../api/api-client";
 import { getCurrentUser, type AuthUser } from "../../api/auth-api";
-import { addressApi, cartApi, marketplaceApi, orderApi, type Address, type Cart, type OrderSummary, type Product } from "../../api/portal-api";
+import { addressApi, cartApi, cartsApi, marketplaceApi, orderApi, type Address, type Cart, type OrderSummary, type Product } from "../../api/portal-api";
 import { Footer } from "../../ui/Footer";
 import { Header } from "../../ui/Header";
 import { ProductCard, ProductCardSkeleton } from "../../ui/ProductCard";
@@ -160,6 +160,7 @@ function CartPanel({
   const [addressId, setAddressId] = useState("");
   const [orders, setOrders] = useState<OrderSummary[]>([]);
   const [placing, setPlacing] = useState(false);
+  const [allCarts, setAllCarts] = useState<(Cart & { name: string })[]>([]);
 
   async function refreshCart(nextBusinessId: string) {
     if (!nextBusinessId) return setCart(null);
@@ -174,11 +175,45 @@ function CartPanel({
         setAddresses(savedAddresses);
         setAddressId(savedAddresses.find((address) => address.isDefault)?.id ?? savedAddresses[0]?.id ?? "");
         setOrders(myOrders.items);
+        loadAllCarts().catch(() => undefined);
       } catch (caught) {
         onError(errorMessage(caught, "Could not load your account."));
       }
     })();
   }, [signedIn]);
+
+  // Every store the customer has items in, shown together with one total.
+  async function loadAllCarts() {
+    const list = await cartsApi.list();
+    const carts = await Promise.all(list.items.map((item) => cartApi.get(item.business_id)));
+    setAllCarts(carts
+      .filter((cart) => cart.items.length > 0)
+      .map((cart) => ({ ...cart, name: list.items.find((item) => item.business_id === cart.businessId)?.business_name ?? "Store" })));
+  }
+
+  // One payment for the whole cart. Each store gets its own order; if one store fails, the rest stay in the cart.
+  async function placeAllOrders() {
+    setPlacing(true);
+    let placed = 0;
+    try {
+      for (const cart of allCarts) {
+        try {
+          await orderApi.checkout({ businessId: cart.businessId, addressId, paymentMethod: "cod" });
+          placed += 1;
+        } catch (caught) {
+          throw new Error(`Placed ${placed} of ${allCarts.length} orders. ${cart.name} failed: ${errorMessage(caught, "checkout failed")}. Its items are still in your cart.`);
+        }
+      }
+      onNotice(`${placed} order(s) placed. Pay cash to each delivery.`);
+    } catch (caught) {
+      onError(errorMessage(caught, "Checkout failed."));
+    } finally {
+      await loadAllCarts().catch(() => undefined);
+      setOrders((await orderApi.list()).items);
+      if (businessId) await refreshCart(businessId).catch(() => undefined);
+      setPlacing(false);
+    }
+  }
 
   async function placeOrder() {
     setPlacing(true);
@@ -208,6 +243,24 @@ function CartPanel({
   return (
     <aside className="oss-cart" id="cart" aria-label="Cart and checkout">
       <h2 style={{ fontSize: "var(--text-h3)" }}>Your cart</h2>
+      {allCarts.length > 0 && (
+        <section aria-label="All your stores" style={{ display: "grid", gap: "var(--space-2)" }}>
+          {allCarts.map((cart) => (
+            <div key={cart.businessId} style={{ display: "flex", justifyContent: "space-between", fontSize: "var(--text-small)" }}>
+              <span>{cart.name} ({cart.items.length} item(s))</span>
+              <strong>{rupees(cart.totalMinor)}</strong>
+            </div>
+          ))}
+          <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 800 }}>
+            <span>Total to pay</span>
+            <span>{rupees(allCarts.reduce((sum, cart) => sum + cart.totalMinor, 0))}</span>
+          </div>
+          <p className="oss-muted" style={{ fontSize: "var(--text-small)" }}>Cash on delivery. Each store delivers its own order. A coupon applies within one store's cart.</p>
+          <button type="button" className="oss-btn oss-btn-primary oss-btn-block" disabled={!addressId || placing} onClick={() => void placeAllOrders()}>
+            {placing ? "Placing orders…" : "Place all orders · Cash on delivery"}
+          </button>
+        </section>
+      )}
       <label className="oss-field">
         Store
         <select
@@ -258,7 +311,7 @@ function CartPanel({
       )}
 
       <div id="orders" style={{ display: "grid", gap: "var(--space-2)" }}>
-        <h3 style={{ fontSize: "var(--text-small)" }}>Your orders</h3>
+        <h3 style={{ fontSize: "var(--text-small)" }}>Your orders <a href="/orders">See all</a></h3>
         {!orders.length && <p className="oss-muted" style={{ fontSize: "var(--text-small)" }}>No orders yet.</p>}
         {orders.slice(0, 5).map((order) => (
           <div key={order.id} style={{ display: "flex", justifyContent: "space-between", fontSize: "var(--text-small)" }}>
