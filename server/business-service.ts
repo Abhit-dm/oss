@@ -105,12 +105,14 @@ export async function updateBusinessDraft(database: Database, businessId: string
   };
   const fields = Object.keys(input).filter((key) => allowed.has(key));
   if (!fields.length) return;
-  if (fields.includes("requestedSubdomain")) {
-    await assertSubdomainAvailable(database, businessId, normalizeSubdomain(String(input.requestedSubdomain ?? "")));
+  // An empty subdomain means "not chosen yet": it is stored as null and is not checked.
+  const requested = normalizeSubdomain(String(input.requestedSubdomain ?? ""));
+  if (fields.includes("requestedSubdomain") && requested) {
+    await assertSubdomainAvailable(database, businessId, requested);
   }
   const values: unknown[] = [businessId];
   const sets = fields.map((field, index) => {
-    values.push(field === "requestedSubdomain" ? normalizeSubdomain(String(input[field] ?? "")) : input[field]);
+    values.push(field === "requestedSubdomain" ? (requested || null) : input[field]);
     return `${columns[field]} = $${index + 2}`;
   });
   await database.query(`UPDATE businesses SET ${sets.join(",")}, updated_at = now() WHERE id = $1`, values);
