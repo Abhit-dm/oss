@@ -56,6 +56,7 @@ export type Product = {
   stock_quantity?: number;
   low_stock_threshold?: number;
   image_id?: string | null;
+  variant_count?: number;
 };
 
 export type ProductVariant = {
@@ -151,7 +152,7 @@ export type OrderSummary = {
 
 export const cartApi = {
   get: (businessId: string) => apiRequest<Cart>(`/cart?businessId=${encodeURIComponent(businessId)}`),
-  add: (input: { businessId: string; productId: string; quantity: number }) =>
+  add: (input: { businessId: string; productId: string; variantId?: string | null; quantity: number }) =>
     apiRequest<void>("/cart/items", { method: "POST", body: JSON.stringify(input) }),
   remove: (businessId: string, productId: string) =>
     apiRequest<void>(`/cart/items?businessId=${encodeURIComponent(businessId)}&productId=${encodeURIComponent(productId)}`, { method: "DELETE" }),
@@ -177,6 +178,7 @@ export const orderApi = {
 export const marketplaceApi = {
   products: (pinCode?: string) =>
     apiRequest<{ items: Product[] }>(pinCode ? `/marketplace/products?pinCode=${encodeURIComponent(pinCode)}` : "/marketplace/products"),
+  variants: (productId: string) => apiRequest<{ items: ProductVariant[] }>(`/products/${productId}/variants`),
 };
 
 export type OrderTracking = {

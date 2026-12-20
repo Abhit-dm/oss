@@ -14,6 +14,7 @@ import { AppError } from "./errors.js";
 import { registerBusinessRoutes } from "./business-routes.js";
 import { registerAdminConsoleRoutes } from "./admin-console-routes.js";
 import { registerCatalogRoutes } from "./catalog-routes.js";
+import { registerModuleRoutes } from "./module-routes.js";
 import { registerSiteRoutes } from "./site-routes.js";
 import { registerCustomerRoutes } from "./customer-routes.js";
 import {
@@ -562,6 +563,7 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
     registerBusinessRoutes(app, { database, authenticate });
     registerAdminConsoleRoutes(app, { database, authenticate });
     registerCatalogRoutes(app, { database, authenticate });
+    registerModuleRoutes(app, { database, authenticate });
     registerSiteRoutes(app, { database, authenticate });
   }
 
@@ -930,7 +932,8 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
       const pinCode=typeof request.query.pinCode==="string"&&/^[0-9]{6}$/.test(request.query.pinCode)?request.query.pinCode:null;
       const result=await businessDatabase().query(
         `SELECT p.id,p.business_id,p.name,p.slug,p.description,p.sku,p.regular_price_minor,p.sale_price_minor,p.tax_percent,p.status,p.featured,b.name AS business_name,
-                (SELECT pi.id FROM product_images pi WHERE pi.product_id=p.id AND pi.content IS NOT NULL ORDER BY pi.sort_order,pi.created_at LIMIT 1) AS image_id
+                (SELECT pi.id FROM product_images pi WHERE pi.product_id=p.id AND pi.content IS NOT NULL ORDER BY pi.sort_order,pi.created_at LIMIT 1) AS image_id,
+                (SELECT COUNT(*)::int FROM product_variants pv WHERE pv.product_id=p.id AND pv.active=true) AS variant_count
          FROM products p JOIN businesses b ON b.id=p.business_id
          WHERE p.status='active' AND ($1::text IS NULL OR p.name ILIKE $1 OR p.description ILIKE $1)
            AND ($2::text IS NULL OR EXISTS (

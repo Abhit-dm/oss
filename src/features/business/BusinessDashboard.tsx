@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ClipboardList, Globe, LayoutDashboard, MapPinned, Package, Settings } from "lucide-react";
+import { Bus, Calculator, ClipboardList, Globe, LayoutDashboard, MapPinned, Package, Percent, Receipt, Settings, Store, Truck, Wrench } from "lucide-react";
 import { errorMessage } from "../../api/api-client";
 import { businessApi, orderApi, type MyBusiness, type OrderSummary, type Product } from "../../api/portal-api";
 import { PortalShell } from "../../app/PortalShell";
@@ -7,6 +7,17 @@ import { OrdersPanel, PincodesPanel, WebsitePanel } from "./BusinessPanels";
 import { ProductsPanel } from "./ProductsPanel";
 
 type Section = "overview" | "products" | "areas" | "website" | "orders";
+
+const toolLinks: { href: string; label: string; icon: typeof Package }[] = [
+  { href: "/marketplace", label: "Ecommerce", icon: Store },
+  { href: "/billing", label: "Billing", icon: Receipt },
+  { href: "/accounting", label: "Accounting", icon: Calculator },
+  { href: "/gst", label: "GST", icon: Percent },
+  { href: "/fleet", label: "Fleet", icon: Truck },
+  { href: "/buses", label: "Bus booking", icon: Bus },
+  { href: "/hotels", label: "Hotel booking", icon: Package },
+  { href: "/services", label: "Services", icon: Wrench },
+];
 
 const sections: { key: Section; label: string; icon: typeof Package }[] = [
   { key: "overview", label: "Overview", icon: LayoutDashboard },
@@ -61,6 +72,12 @@ function BusinessWorkspace() {
           <button key={key} type="button" className={section === key ? "active" : ""} onClick={() => setSection(key)} aria-current={section === key ? "page" : undefined}>
             <Icon size={16} aria-hidden="true" /> {label}
           </button>
+        ))}
+        <div className="oss-sidebar-title" style={{ marginTop: 12 }}>Tools</div>
+        {toolLinks.map(({ href, label, icon: Icon }) => (
+          <a key={href} href={href} style={{ padding: "9px 10px", color: "#3d443f", fontSize: 14, display: "flex", gap: 10, alignItems: "center" }}>
+            <Icon size={16} aria-hidden="true" /> {label}
+          </a>
         ))}
         <a href="/register-business" style={{ marginTop: 10, padding: "9px 10px", color: "#3d443f", fontSize: 14, display: "flex", gap: 10, alignItems: "center" }}>
           <Settings size={16} aria-hidden="true" /> Business profile

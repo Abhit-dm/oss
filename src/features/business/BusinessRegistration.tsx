@@ -9,7 +9,8 @@ import {
   updateBusinessRegistration,
   type AuthUser,
 } from "../../api/auth-api";
-import { businessApi } from "../../api/portal-api";
+import { apiRequest } from "../../api/api-client";
+import { businessApi, type PinCodeSetting } from "../../api/portal-api";
 import { Header } from "../../ui/Header";
 import { BusinessSignUpCard } from "../auth/AuthPages";
 
@@ -72,6 +73,45 @@ function detailsPayload(draft: Draft): Record<string, unknown> {
   };
 }
 
+type SavedRegistration = {
+  business_kind: "product" | "service";
+  category_id: string;
+  name: string;
+  description: string | null;
+  establishment_date: string | null;
+  registration_type: string | null;
+  gst_registered: boolean;
+  gstin: string | null;
+  pan: string | null;
+  registration_number: string | null;
+  requested_subdomain: string | null;
+  website_email: string | null;
+  website_phone: string | null;
+  whatsapp: string | null;
+};
+
+/** Rebuilds the form from a saved draft, so a refresh or another device picks up where the owner stopped. */
+function draftFromSaved(saved: SavedRegistration, pinCodes: PinCodeSetting[]): Draft {
+  return {
+    ...emptyDraft,
+    kind: saved.business_kind,
+    categoryId: saved.category_id,
+    name: saved.name,
+    description: saved.description ?? "",
+    establishmentDate: saved.establishment_date ? String(saved.establishment_date).slice(0, 10) : "",
+    registrationType: saved.registration_type ?? "",
+    gstRegistered: saved.gst_registered,
+    gstin: saved.gstin ?? "",
+    pan: saved.pan ?? "",
+    registrationNumber: saved.registration_number ?? "",
+    subdomain: saved.requested_subdomain ?? "",
+    websiteEmail: saved.website_email ?? "",
+    websitePhone: saved.website_phone ?? "",
+    whatsapp: saved.whatsapp ?? "",
+    pinCodes: pinCodes.filter((pin) => pin.active).map((pin) => pin.pinCode).join(", "),
+  };
+}
+
 function parsePinCodes(text: string): string[] | null {
   const codes = text.split(/[\s,]+/).map((code) => code.trim()).filter(Boolean);
   if (codes.length === 0 || !codes.every((code) => /^\d{6}$/.test(code))) return null;
@@ -115,7 +155,7 @@ export function BusinessRegistrationGate() {
                 <li><strong>Choose where you deliver</strong><span>Enter the pincodes you serve.</span></li>
                 <li><strong>Pay ₹999 in cash and go live</strong><span>OSS records your receipt, reviews your shop and approves it.</span></li>
               </ol>
-              <p className="oss-muted oss-start-note">You can save your progress and come back at any step.</p>
+              <p className="oss-muted oss-start-note">Each step is saved as you go. Sign in again and the form picks up where you stopped.</p>
             </section>
             <section aria-label="Create your business owner account">
               <BusinessSignUpCard />
@@ -140,6 +180,10 @@ export function BusinessRegistrationWizard({ user }: { user: AuthUser }) {
   const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
+    void resumeDraft();
+  }, []);
+
+  useEffect(() => {
     Promise.all([getBusinessCategories(), getSubscriptionPlans()])
       .then(([categoriesResult, plansResult]) => {
         setCategories(categoriesResult.items);
@@ -147,6 +191,24 @@ export function BusinessRegistrationWizard({ user }: { user: AuthUser }) {
       })
       .catch((caught) => setLoadError(messageFor(caught)));
   }, []);
+
+  /** Finds the owner's unsubmitted business and continues from the details step. */
+  async function resumeDraft() {
+    try {
+      const mine = await businessApi.mine();
+      const unsubmitted = mine.find((business) => business.status === "draft");
+      if (!unsubmitted) return;
+      const [saved, pinCodes] = await Promise.all([
+        apiRequest<SavedRegistration>(`/business/registrations/${unsubmitted.id}`),
+        businessApi.pincodes(unsubmitted.id),
+      ]);
+      setDraft(draftFromSaved(saved, pinCodes));
+      setBusinessId(unsubmitted.id);
+      setStep(1);
+    } catch {
+      // Nothing to resume, or the list could not load. The owner can still start a new registration.
+    }
+  }
 
   function change<K extends keyof Draft>(key: K, value: Draft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));

@@ -53,12 +53,12 @@ export function ShopPage() {
     return [product.name, product.description ?? "", product.business_name ?? ""].some((text) => text.toLowerCase().includes(term));
   });
 
-  async function addToCart(product: Product) {
+  async function addToCart(product: Product, variantId: string | null) {
     setAddingId(product.id);
     setError("");
     setNotice("");
     try {
-      await cartApi.add({ businessId: product.business_id, productId: product.id, quantity: 1 });
+      await cartApi.add({ businessId: product.business_id, productId: product.id, variantId, quantity: 1 });
       setNotice(`${product.name} added to your cart.`);
     } catch (caught) {
       setError(errorMessage(caught, "Could not add this item."));
@@ -125,7 +125,7 @@ export function ShopPage() {
                       product={product}
                       signedIn={user !== null && user !== undefined}
                       adding={addingId === product.id}
-                      onAdd={() => void addToCart(product)}
+                      onAdd={(variantId) => void addToCart(product, variantId)}
                     />
                   ))}
                 </div>

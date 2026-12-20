@@ -1,81 +1,144 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { businessApi, type WebsiteTemplate } from "../../api/portal-api";
+import { BusinessPicker, Feedback, Field, ModulePage, NoBusinessNotice, formatDateTime, useAction, useOwnedBusinesses } from "./moduleKit";
 
-export const websiteTemplates = [
-  { id:"fashion", name:"Atelier Fashion", category:"Fashion", description:"Editorial fashion storefront", layout:"editorial" },
-  { id:"grocery", name:"Fresh Market", category:"Grocery", description:"Bright produce and grocery marketplace", layout:"market" },
-  { id:"electronics", name:"TechGrid", category:"Electronics", description:"Structured technology showroom", layout:"grid" },
-  { id:"jewellery", name:"Vela Jewel", category:"Jewellery", description:"Luxury jewellery showcase", layout:"luxury" },
-  { id:"restaurant", name:"Saffron Table", category:"Restaurant", description:"Photographic restaurant experience", layout:"restaurant" },
-  { id:"beauty", name:"Bloom Spa", category:"Beauty", description:"Premium wellness service layout", layout:"wellness" },
-  { id:"healthcare", name:"CarePoint", category:"Healthcare", description:"Clear trustworthy clinic layout", layout:"clinical" },
-  { id:"events", name:"Luma Stories", category:"Events", description:"Visual event and photography portfolio", layout:"portfolio" },
-  { id:"home-services", name:"HomeHero", category:"Home Services", description:"Professional local service marketplace", layout:"services" },
-  { id:"professional", name:"Northstar Business", category:"Professional", description:"Modern professional services website", layout:"corporate" },
-] as const;
+type SiteRecord = {
+  template_id: string;
+  status: string;
+  draft_configuration: Record<string, string> | null;
+  draft_version: number;
+  published_version: number | null;
+  last_published_at: string | null;
+} | null;
 
-export type TemplateId = typeof websiteTemplates[number]["id"];
+const draftFields: { key: string; label: string; multiline?: boolean; type?: string }[] = [
+  { key: "headline", label: "Headline" },
+  { key: "tagline", label: "Tagline" },
+  { key: "about", label: "About your business", multiline: true },
+  { key: "phone", label: "Phone", type: "tel" },
+  { key: "email", label: "Email", type: "email" },
+  { key: "address", label: "Address", multiline: true },
+  { key: "hours", label: "Opening hours", multiline: true },
+];
 
-export function TemplatePreview({ templateId, businessName="Your Business", compact=false, heading }: {
-  templateId:TemplateId; businessName?:string; compact?:boolean; heading?:string;
-}) {
-  const template = websiteTemplates.find((item)=>item.id===templateId)!;
-  const layoutClass = `template-${template.layout}`;
+export function WebsiteBuilderPage() {
+  const owned = useOwnedBusinesses();
   return (
-    <article className={`template-preview ${layoutClass} ${compact?"compact":""}`}>
-      <nav><strong>{businessName}</strong><span>Services&nbsp;&nbsp; About&nbsp;&nbsp; Contact</span></nav>
-      <section className="template-hero">
-        <div><small>{template.category}</small><h2>{heading || template.name}</h2><p>{template.description}</p><button>Explore</button></div>
-        <div className="template-art" aria-hidden="true"><span /></div>
-      </section>
-      <section className="template-features">
-        <div><b>Featured</b><span>Curated collection</span></div>
-        <div><b>About</b><span>Our story and promise</span></div>
-        <div><b>Contact</b><span>Talk to our team</span></div>
-      </section>
-    </article>
+    <ModulePage title="Website" lead="Choose a template, fill in your details, then publish your business page.">
+      {owned.loading && <p role="status">Loading…</p>}
+      {!owned.loading && !owned.businessId && <NoBusinessNotice error="Set up your business first. Your website is built from it." />}
+      {owned.businessId && (
+        <>
+          <BusinessPicker businesses={owned.businesses} value={owned.businessId} onChange={owned.setBusinessId} />
+          <SiteEditor businessId={owned.businessId} subdomain={owned.businesses.find((business) => business.id === owned.businessId)?.requestedSubdomain ?? null} />
+        </>
+      )}
+    </ModulePage>
   );
 }
 
-export function WebsiteBuilderPage() {
-  const [selected,setSelected] = useState<TemplateId>("fashion");
-  const [filter,setFilter] = useState("All");
-  const [heading,setHeading] = useState("Everything, thoughtfully selected.");
-  const [viewport,setViewport] = useState<"desktop"|"tablet"|"mobile">("desktop");
-  const [saved,setSaved] = useState("");
-  useEffect(()=>{ setSaved(""); },[selected,heading]);
-  const templates = filter==="All" ? websiteTemplates : websiteTemplates.filter((item)=>item.category===filter);
+function SiteEditor({ businessId, subdomain }: { businessId: string; subdomain: string | null }) {
+  const [templates, setTemplates] = useState<WebsiteTemplate[]>([]);
+  const [site, setSite] = useState<SiteRecord>(null);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [loadError, setLoadError] = useState("");
+  const templateAction = useAction();
+  const draftAction = useAction();
+  const publishAction = useAction();
+
+  async function load() {
+    try {
+      const [list, current] = await Promise.all([businessApi.templates(), businessApi.website(businessId) as Promise<SiteRecord>]);
+      setTemplates(list.items);
+      setSite(current);
+      setDraft(current?.draft_configuration ?? {});
+      setLoadError("");
+    } catch (caught) {
+      setLoadError(caught instanceof Error ? caught.message : "Could not load your website.");
+    }
+  }
+
+  useEffect(() => {
+    void load();
+  }, [businessId]);
+
+  const currentTemplate = templates.find((template) => template.id === site?.template_id) ?? null;
+
+  function chooseTemplate(templateId: string) {
+    void templateAction.run(async () => {
+      await businessApi.setTemplate(businessId, templateId);
+      await load();
+      return "Template selected. Fill in your details below, then publish.";
+    }, "The template could not be selected.");
+  }
+
+  function saveDraft(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void draftAction.run(async () => {
+      await businessApi.saveDraft(businessId, draft);
+      await load();
+      return "Draft saved. Your live page has not changed yet.";
+    }, "The draft could not be saved.");
+  }
+
+  function publish() {
+    void publishAction.run(async () => {
+      await businessApi.publish(businessId);
+      await load();
+      return subdomain ? `Published. Your page address is ${subdomain}.` : "Published.";
+    }, "The page could not be published.");
+  }
+
   return (
-    <main className="website-builder">
-      <aside className="builder-sidebar">
-        <a className="auth-brand" href="/">OSS <span>Website Builder</span></a>
-        <h1>Choose a template</h1>
-        <label>Category
-          <select value={filter} onChange={(event)=>setFilter(event.target.value)}>
-            <option>All</option>{websiteTemplates.map((item)=><option key={item.category}>{item.category}</option>)}
-          </select>
-        </label>
-        <div className="template-list">
-          {templates.map((template)=><button className={selected===template.id?"selected":""} key={template.id} onClick={()=>setSelected(template.id)}>
-            <b>{template.name}</b><small>{template.category}</small>
-          </button>)}
-        </div>
-      </aside>
-      <section className="builder-workspace">
-        <header>
-          <div className="viewport-switch">
-            {(["desktop","tablet","mobile"] as const).map((item)=><button className={viewport===item?"selected":""} key={item} onClick={()=>setViewport(item)}>{item}</button>)}
-          </div>
-          <div><button onClick={()=>setSaved("Draft saved locally.")}>Save draft</button><button className="button-primary" onClick={()=>setSaved("Publishing requires the connected OSS API.")}>Publish changes</button></div>
-        </header>
-        {saved && <p className="builder-status" role="status">{saved}</p>}
-        <div className={`preview-frame ${viewport}`}>
-          <TemplatePreview templateId={selected} compact={viewport==="mobile"} heading={heading} />
-        </div>
-        <div className="builder-editor">
-          <label>Main heading<input value={heading} onChange={(event)=>setHeading(event.target.value)} /></label>
-          <label>Primary color<input type="color" defaultValue="#1d4ed8" /></label>
+    <>
+      <Feedback error={loadError} />
+      <section className="oss-kpis" aria-label="Website status" style={{ marginBottom: "var(--space-6)" }}>
+        <div className="oss-kpi"><span>Template</span><strong>{currentTemplate?.name ?? "None yet"}</strong></div>
+        <div className="oss-kpi"><span>Status</span><strong style={{ textTransform: "capitalize" }}>{site?.status ?? "Not started"}</strong></div>
+        <div className="oss-kpi"><span>Last published</span><strong style={{ fontSize: "var(--text-body)" }}>{formatDateTime(site?.last_published_at)}</strong></div>
+      </section>
+      <section className="oss-card" style={{ padding: "var(--space-6)", marginBottom: "var(--space-6)" }}>
+        <h2 style={{ fontSize: "var(--text-h3)", marginBottom: "var(--space-4)" }}>Templates</h2>
+        <Feedback error={templateAction.error} notice={templateAction.notice} />
+        {!templates.length && !loadError && <p className="oss-muted">No templates are available yet.</p>}
+        <div className="oss-admin-two" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))" }}>
+          {templates.map((template) => {
+            const chosen = template.id === site?.template_id;
+            return (
+              <article key={template.id} className="oss-card" style={{ padding: "var(--space-4)", borderColor: chosen ? "var(--color-primary)" : undefined }}>
+                <strong>{template.name}</strong>
+                <p className="oss-muted" style={{ margin: "var(--space-2) 0" }}>{template.description ?? template.category}</p>
+                <button className={chosen ? "oss-btn oss-btn-ghost" : "oss-btn oss-btn-outline"} type="button" disabled={chosen || templateAction.busy} onClick={() => chooseTemplate(template.id)}>
+                  {chosen ? "Selected" : "Use this template"}
+                </button>
+              </article>
+            );
+          })}
         </div>
       </section>
-    </main>
+      <section className="oss-card" style={{ padding: "var(--space-6)" }}>
+        <h2 style={{ fontSize: "var(--text-h3)", marginBottom: "var(--space-4)" }}>Your page</h2>
+        {!site && <p className="oss-muted">Choose a template to start your page.</p>}
+        {site && (
+          <form className="oss-form-grid" onSubmit={saveDraft}>
+            {draftFields.map((field) => (
+              <Field key={field.key} label={field.label}>
+                {field.multiline ? (
+                  <textarea className="oss-textarea" rows={3} value={draft[field.key] ?? ""} onChange={(event) => setDraft((current) => ({ ...current, [field.key]: event.target.value }))} />
+                ) : (
+                  <input className="oss-input" type={field.type ?? "text"} value={draft[field.key] ?? ""} onChange={(event) => setDraft((current) => ({ ...current, [field.key]: event.target.value }))} />
+                )}
+              </Field>
+            ))}
+            <Feedback error={draftAction.error} notice={draftAction.notice} />
+            <div style={{ display: "flex", gap: "var(--space-3)", flexWrap: "wrap" }}>
+              <button className="oss-btn oss-btn-outline" type="submit" disabled={draftAction.busy}>{draftAction.busy ? "Saving…" : "Save draft"}</button>
+              <button className="oss-btn oss-btn-primary" type="button" disabled={publishAction.busy} onClick={publish}>{publishAction.busy ? "Publishing…" : "Publish"}</button>
+            </div>
+            <Feedback error={publishAction.error} notice={publishAction.notice} />
+          </form>
+        )}
+      </section>
+    </>
   );
 }

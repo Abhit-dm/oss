@@ -28,6 +28,8 @@ import { HotelBookingPage } from "./features/modules/HotelBooking";
 import { CustomerCrmPage } from "./features/modules/CustomerCrm";
 import { BillingPage } from "./features/modules/Billing";
 import { FleetPage } from "./features/modules/Fleet";
+import { AccountingPage } from "./features/modules/Accounting";
+import { GstPage } from "./features/modules/Gst";
 
 const pathname = window.location.pathname;
 const protectedPaths = new Set(["/crm", "/vendor"]);
@@ -57,6 +59,8 @@ const pages: Record<string, React.ReactElement> = {
   "/customer": <CustomerCrmPage />,
   "/billing": <BillingPage />,
   "/fleet": <FleetPage />,
+  "/accounting": <AccountingPage />,
+  "/gst": <GstPage />,
 };
 
 const page = siteSubdomain

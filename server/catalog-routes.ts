@@ -193,6 +193,19 @@ export function registerCatalogRoutes(app: Express, { database, authenticate }: 
   });
 
   // Public: product photos are shown on the storefront and never need a sign-in.
+  // Shoppers pick a variant before adding to cart, so only active variants are returned.
+  app.get("/api/v1/products/:productId/variants", async (request, response, next) => {
+    try {
+      const result = await database.query(
+        "SELECT id, name, sku, attributes, price_minor, stock_quantity, active FROM product_variants WHERE product_id = $1 AND active = true ORDER BY name",
+        [request.params.productId],
+      );
+      response.json({ data: { items: result.rows } });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.get("/api/v1/product-images/:imageId", async (request, response, next) => {
     try {
       const result = await database.query<{ content: Buffer; mime_type: string }>(

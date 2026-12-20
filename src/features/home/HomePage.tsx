@@ -40,12 +40,12 @@ export function HomePage() {
       .catch((caught) => setState({ status: "error", message: errorMessage(caught, "Products could not be loaded.") }));
   }, [pincode]);
 
-  async function addToCart(product: Product) {
+  async function addToCart(product: Product, variantId: string | null) {
     setAddingId(product.id);
     setNotice("");
     setCartError("");
     try {
-      await cartApi.add({ businessId: product.business_id, productId: product.id, quantity: 1 });
+      await cartApi.add({ businessId: product.business_id, productId: product.id, variantId, quantity: 1 });
       setNotice(`${product.name} added to your cart.`);
     } catch (caught) {
       setCartError(errorMessage(caught, "Could not add this item."));
@@ -106,7 +106,7 @@ export function HomePage() {
                     product={product}
                     signedIn={customer}
                     adding={addingId === product.id}
-                    onAdd={() => void addToCart(product)}
+                    onAdd={(variantId) => void addToCart(product, variantId)}
                   />
                 ))}
               </div>
