@@ -35,6 +35,8 @@ import { channelFor, isSubdomainHost } from "./sales-channel.js";
 import { businessRoleFor } from "./staff-access.js";
 import { registerStaffRoutes } from "./staff-routes.js";
 import { registerCodLedgerRoutes } from "./cod-ledger-routes.js";
+import { registerCartQuoteRoutes } from "./cart-quote-routes.js";
+import { registerPayoutRoutes } from "./payout-routes.js";
 import { registerMonthlyOrderRoutes } from "./monthly-order-routes.js";
 import {
   addOrderToRoute,
@@ -594,6 +596,8 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
     registerDeliveryPricingRoutes(app, { database, authenticate });
     registerStaffRoutes(app, { database, authenticate });
     registerCodLedgerRoutes(app, { database, authenticate });
+    registerCartQuoteRoutes(app, { database, authenticate });
+    registerPayoutRoutes(app, { database, authenticate });
     registerMonthlyOrderRoutes(app, { database, authenticate });
     registerBusinessRoutes(app, { database, authenticate });
     registerAdminConsoleRoutes(app, { database, authenticate });
@@ -2531,10 +2535,10 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
         await executor.query("INSERT INTO delivery_status_history (assignment_id,from_status,to_status,changed_by,note) VALUES ($1,$2,$3,$4,$5)",[request.params.assignmentId,assignment.rows[0]!.status,body.status,user.id,body.note??null]);
         if(body.status==="delivered"){
           // Cash on delivery is collected at the door, so the order is paid when it is delivered.
-          const order=await executor.query<{id:string;business_id:string;order_number:string;subtotal_minor:string;discount_minor:string;tax_minor:string;payable_minor:string}>(
+          const order=await executor.query<{id:string;business_id:string;order_number:string;subtotal_minor:string;discount_minor:string;tax_minor:string;payable_minor:string;platform_fee_minor:string;delivery_fee_minor:string}>(
             `UPDATE orders SET status='delivered',payment_status='paid'
              WHERE id=(SELECT order_id FROM delivery_assignments WHERE id=$1) AND status<>'delivered'
-             RETURNING id,business_id,order_number,subtotal_minor,discount_minor,tax_minor,payable_minor`,
+             RETURNING id,business_id,order_number,subtotal_minor,discount_minor,tax_minor,payable_minor,platform_fee_minor,delivery_fee_minor`,
             [request.params.assignmentId],
           );
           if(order.rowCount){
@@ -2544,6 +2548,18 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
               "INSERT INTO cod_ledger_entries (delivery_user_id,kind,order_id,amount_minor) VALUES ($1,'collected',$2,$3) ON CONFLICT DO NOTHING",
               [user.id,row.id,Number(row.payable_minor)],
             );
+            // OSS owes the business its sale plus tax, less any discount it funds and the platform fee. The delivery boy is owed the delivery charge.
+            const businessShare=Number(row.subtotal_minor)-Number(row.discount_minor)+Number(row.tax_minor)-Number(row.platform_fee_minor);
+            await executor.query(
+              "INSERT INTO oss_payouts (payee_type,payee_business_id,source_type,source_id,amount_minor) VALUES ('business',$1,'order',$2,$3) ON CONFLICT DO NOTHING",
+              [row.business_id,row.id,businessShare],
+            );
+            if(Number(row.delivery_fee_minor)>0){
+              await executor.query(
+                "INSERT INTO oss_payouts (payee_type,payee_business_id,payee_user_id,source_type,source_id,amount_minor) VALUES ('delivery',$1,$2,'order',$3,$4) ON CONFLICT DO NOTHING",
+                [row.business_id,user.id,row.id,Number(row.delivery_fee_minor)],
+              );
+            }
             await postAutoEntry(executor,{businessId:row.business_id,key:`order:${row.order_number}`,description:`Order ${row.order_number} delivered`,entryDate:todayInIndia(),lines:[
               {account:"cash",debitMinor:Number(row.payable_minor)},
               {account:"shopSales",creditMinor:Number(row.subtotal_minor)-Number(row.discount_minor)},

@@ -21,6 +21,7 @@ import { StaffOrdersPage } from "./features/business/StaffOrdersPage";
 import { MonthlyOrdersPage } from "./features/shop/MonthlyOrdersPage";
 import { MonthlyPaymentsPage } from "./features/admin/MonthlyPaymentsPage";
 import { CodLedgerPage } from "./features/admin/CodLedgerPage";
+import { SettlementsPage } from "./features/admin/SettlementsPage";
 import { DeliveryPage } from "./features/delivery/DeliveryPage";
 import { AdminPortalPage } from "./features/admin/AdminPortal";
 import { AffiliatePortalPage } from "./features/affiliate/AffiliatePortal";
@@ -57,6 +58,7 @@ const pages: Record<string, React.ReactElement> = {
   "/monthly-orders": <MonthlyOrdersPage />,
   "/monthly-payments": <MonthlyPaymentsPage />,
   "/cod-ledger": <CodLedgerPage />,
+  "/settlements": <SettlementsPage />,
   "/transport": <DeliveryPage />,
   "/delivery": <DeliveryPage />,
   "/admin": <AdminPortalPage />,

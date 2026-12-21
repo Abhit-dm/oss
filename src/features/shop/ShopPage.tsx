@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { errorMessage, rupees } from "../../api/api-client";
 import { getCurrentUser, type AuthUser } from "../../api/auth-api";
 import { addressApi, cartApi, cartsApi, marketplaceApi, orderApi, type Address, type Cart, type OrderSummary, type Product } from "../../api/portal-api";
+import { cartQuoteApi, type CartQuote } from "../../api/payout-api";
 import { Footer } from "../../ui/Footer";
 import { Header } from "../../ui/Header";
 import { ProductCard, ProductCardSkeleton } from "../../ui/ProductCard";
@@ -161,6 +162,40 @@ function CartPanel({
   const [orders, setOrders] = useState<OrderSummary[]>([]);
   const [placing, setPlacing] = useState(false);
   const [allCarts, setAllCarts] = useState<(Cart & { name: string })[]>([]);
+  const [quotes, setQuotes] = useState<Record<string, CartQuote>>({});
+  const [singleQuote, setSingleQuote] = useState<CartQuote | null>(null);
+
+  // Delivery charge for every store at the chosen address, so the total shown is what the customer pays on delivery.
+  useEffect(() => {
+    if (!addressId || allCarts.length === 0) {
+      setQuotes({});
+      return;
+    }
+    let active = true;
+    void Promise.all(allCarts.map((item) => cartQuoteApi.get(item.businessId, addressId).catch(() => null))).then((results) => {
+      if (!active) return;
+      const next: Record<string, CartQuote> = {};
+      for (const quote of results) if (quote) next[quote.businessId] = quote;
+      setQuotes(next);
+    });
+    return () => {
+      active = false;
+    };
+  }, [addressId, allCarts]);
+
+  useEffect(() => {
+    setSingleQuote(null);
+    if (!businessId || !addressId || !cart?.items.length) return;
+    let active = true;
+    cartQuoteApi.get(businessId, addressId)
+      .then((quote) => {
+        if (active) setSingleQuote(quote);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [businessId, addressId, cart]);
 
   async function refreshCart(nextBusinessId: string) {
     if (!nextBusinessId) return setCart(null);
@@ -247,16 +282,19 @@ function CartPanel({
         <section aria-label="All your stores" style={{ display: "grid", gap: "var(--space-2)" }}>
           {allCarts.map((cart) => (
             <div key={cart.businessId} style={{ display: "flex", justifyContent: "space-between", fontSize: "var(--text-small)" }}>
-              <span>{cart.name} ({cart.items.length} item(s))</span>
-              <strong>{rupees(cart.totalMinor)}</strong>
+              <span>{cart.name} ({cart.items.length} item(s)){quotes[cart.businessId] ? ` + ${rupees(quotes[cart.businessId]!.deliveryFeeMinor)} delivery` : ""}</span>
+              <strong>{rupees(quotes[cart.businessId]?.totalMinor ?? cart.totalMinor)}</strong>
             </div>
           ))}
           <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 800 }}>
             <span>Total to pay</span>
-            <span>{rupees(allCarts.reduce((sum, cart) => sum + cart.totalMinor, 0))}</span>
+            <span>{rupees(allCarts.reduce((sum, cart) => sum + (quotes[cart.businessId]?.totalMinor ?? cart.totalMinor), 0))}</span>
           </div>
           <p className="oss-muted" style={{ fontSize: "var(--text-small)" }}>Cash on delivery. Each store delivers its own order. A coupon applies within one store's cart.</p>
-          <button type="button" className="oss-btn oss-btn-primary oss-btn-block" disabled={!addressId || placing} onClick={() => void placeAllOrders()}>
+          {Object.values(quotes).some((quote) => !quote.serviceable) && (
+            <p role="alert" className="oss-alert oss-alert-error">One of your stores does not deliver to this address. Change the address or remove that store's items.</p>
+          )}
+          <button type="button" className="oss-btn oss-btn-primary oss-btn-block" disabled={!addressId || placing || Object.values(quotes).some((quote) => !quote.serviceable)} onClick={() => void placeAllOrders()}>
             {placing ? "Placing orders…" : "Place all orders · Cash on delivery"}
           </button>
         </section>
@@ -290,6 +328,13 @@ function CartPanel({
           <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 800, fontSize: "var(--text-h3)" }}>
             <span>Total</span><span>{rupees(cart.totalMinor)}</span>
           </div>
+          {singleQuote && (
+            <div style={{ display: "grid", gap: "var(--space-1)", fontSize: "var(--text-small)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between" }}><span>Delivery charge</span><span>{rupees(singleQuote.deliveryFeeMinor)}</span></div>
+              <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 800 }}><span>Pay on delivery (before coupon)</span><span>{rupees(singleQuote.totalMinor)}</span></div>
+              {!singleQuote.serviceable && <p role="alert" className="oss-alert oss-alert-error">{singleQuote.message ?? "This store does not deliver to this address."}</p>}
+            </div>
+          )}
           <label className="oss-field">
             Deliver to
             <select className="oss-input" value={addressId} onChange={(event) => setAddressId(event.target.value)}>
@@ -304,7 +349,7 @@ function CartPanel({
             Coupon code (optional)
             <input className="oss-input" value={couponCode} onChange={(event) => setCouponCode(event.target.value.toUpperCase())} placeholder="e.g. WELCOME10" autoComplete="off" />
           </label>
-          <button type="button" className="oss-btn oss-btn-primary oss-btn-block" disabled={!addressId || placing} onClick={() => void placeOrder()}>
+          <button type="button" className="oss-btn oss-btn-primary oss-btn-block" disabled={!addressId || placing || singleQuote?.serviceable === false} onClick={() => void placeOrder()}>
             {placing ? "Placing order…" : "Place order · Cash on delivery"}
           </button>
         </>
