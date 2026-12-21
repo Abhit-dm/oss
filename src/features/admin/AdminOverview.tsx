@@ -96,7 +96,7 @@ export function AdminOverview({ onNavigate }: { onNavigate: (section: AdminSecti
               { label: "Suspended", value: data.businesses.suspended },
             ]} />
           </div>
-          <h2 className="oss-admin-subhead">Subscriptions</h2>
+          <h2 className="oss-admin-subhead" style={{ marginTop: "var(--space-5)" }}>Subscriptions</h2>
           <BarList rows={[
             { label: "Active", value: data.subscriptions.active },
             { label: "Expired", value: data.subscriptions.expired },

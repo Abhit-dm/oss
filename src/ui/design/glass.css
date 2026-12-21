@@ -73,3 +73,6 @@ body {
   .oss-header, .site-nav, .oss-subnav, .oss-tabbar, .oss-sidebar, .oss-card,
   .oss-kpi, .oss-hero, .oss-pincode-popover, .site-card { background: rgba(255, 255, 255, 0.96); }
 }
+
+/* Empty-state messages inside a glass card sit on the card, not on their own solid box */
+.oss-card .oss-state { background: transparent; box-shadow: none; }
