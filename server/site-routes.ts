@@ -68,7 +68,9 @@ export function registerSiteRoutes(app: Express, { database, authenticate }: Sit
       }
       const products = row.business_kind === "product"
         ? await database.query(
-            `SELECT id, name, description, regular_price_minor, sale_price_minor, tax_percent
+            `SELECT id, name, description, regular_price_minor, sale_price_minor, tax_percent, stock_quantity,
+                    (SELECT pi.id FROM product_images pi WHERE pi.product_id = products.id AND pi.content IS NOT NULL
+                      ORDER BY pi.sort_order, pi.created_at LIMIT 1) AS image_id
              FROM products WHERE business_id = $1 AND status = 'active' ORDER BY featured DESC, name LIMIT 60`,
             [row.id],
           )

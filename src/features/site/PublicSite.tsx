@@ -11,6 +11,8 @@ export type PublicProduct = {
   regular_price_minor: Money;
   sale_price_minor: Money | null;
   tax_percent: Money;
+  stock_quantity: number;
+  image_id: string | null;
 };
 
 export type PublicService = {

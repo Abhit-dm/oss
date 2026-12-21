@@ -97,6 +97,7 @@ function ProductStore({ site, session, path }: { site: PublicSiteData; session: 
   const isCustomer = session.status === "signed_in" && session.user.roles.some((role) => role.key === "customer");
   const [saved, setSaved] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
 
   useEffect(() => {
     if (!isCustomer) return;
@@ -105,20 +106,36 @@ function ProductStore({ site, session, path }: { site: PublicSiteData; session: 
       .catch(() => undefined);
   }, [isCustomer, site.businessId]);
 
+  const term = search.trim().toLowerCase();
+  const visibleProducts = term
+    ? site.products.filter((product) => product.name.toLowerCase().includes(term) || (product.description ?? "").toLowerCase().includes(term))
+    : site.products;
+
   return (
     <main className="site-page site-ecommerce">
       <header className="site-hero">
-        <p className="site-kicker">{site.name}</p>
-        <h1>{site.content.heading || site.name}</h1>
-        {site.content.tagline && <p className="site-tagline">{site.content.tagline}</p>}
+        <div>
+          <p className="site-kicker">{site.name}</p>
+          <h1>{site.content.heading || site.name}</h1>
+          {site.content.tagline && <p className="site-tagline">{site.content.tagline}</p>}
+        </div>
         {isCustomer && <a className="button-primary" href="/cart">View cart</a>}
       </header>
       {notice && <p className="oss-alert oss-alert-success" role="status">{notice}</p>}
       <section className="site-section" aria-label="Products">
-        <h2>Products</h2>
+        <div className="site-section-head">
+          <h2>Products</h2>
+          {site.products.length > 0 && (
+            <label className="site-search">
+              <span className="oss-sr-only">Search products</span>
+              <input className="oss-input" type="search" placeholder="Search products" value={search} onChange={(event) => setSearch(event.target.value)} />
+            </label>
+          )}
+        </div>
         {site.products.length === 0 && <p>No products are listed yet.</p>}
+        {site.products.length > 0 && visibleProducts.length === 0 && <p>No products match “{search}”.</p>}
         <div className="site-grid">
-          {site.products.map((product) => (
+          {visibleProducts.map((product) => (
             <ProductCard
               key={product.id}
               site={site}
@@ -163,8 +180,11 @@ function ProductCard({
   const [variants, setVariants] = useState<ProductVariant[] | null>(null);
   const [variantId, setVariantId] = useState<string>("");
   const [busy, setBusy] = useState(false);
-  const price = Number(product.sale_price_minor ?? product.regular_price_minor);
+  const regularPrice = Number(product.regular_price_minor);
+  const salePrice = product.sale_price_minor === null ? null : Number(product.sale_price_minor);
+  const price = salePrice ?? regularPrice;
   const tax = Number(product.tax_percent);
+  const outOfStock = product.stock_quantity <= 0;
 
   async function requireSignIn(): Promise<boolean> {
     if (signedIn) return true;
@@ -210,10 +230,20 @@ function ProductCard({
 
   return (
     <article className="site-card">
-      <h3>{product.name}</h3>
-      {product.description && <p>{product.description}</p>}
-      <strong>{formatRupees(price)}</strong>
-      <span className="site-muted">{tax > 0 ? `+ ${tax}% tax` : "Tax included"}</span>
+      <div className="site-card-image">
+        {product.image_id
+          ? <img src={`/api/v1/product-images/${product.image_id}`} alt={product.name} loading="lazy" />
+          : <span aria-hidden="true">{product.name.charAt(0)}</span>}
+        {outOfStock && <span className="site-badge site-badge-muted">Out of stock</span>}
+      </div>
+      <div className="site-card-body">
+        <h3>{product.name}</h3>
+        {product.description && <p className="site-card-desc">{product.description}</p>}
+        <div className="site-price">
+          <strong>{formatRupees(price)}</strong>
+          {salePrice !== null && <s className="site-muted">{formatRupees(regularPrice)}</s>}
+        </div>
+        <span className="site-muted">{tax > 0 ? `+ ${tax}% tax` : "Tax included"}</span>
       {variants && variants.length > 0 && (
         <label className="oss-field">
           <span>Option</span>
@@ -224,10 +254,13 @@ function ProductCard({
         </label>
       )}
       <div className="site-card-actions">
-        <button type="button" className="oss-btn oss-btn-primary" disabled={busy} onClick={addToCart}>Add to cart</button>
+        <button type="button" className="oss-btn oss-btn-primary" disabled={busy || outOfStock} onClick={addToCart}>
+          {outOfStock ? "Unavailable" : "Add to cart"}
+        </button>
         <button type="button" className="oss-btn oss-btn-outline" disabled={busy} onClick={toggleWishlist} aria-pressed={wishlisted}>
           {wishlisted ? "Saved" : "Save"}
         </button>
+      </div>
       </div>
     </article>
   );
