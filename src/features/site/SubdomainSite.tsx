@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { getCurrentUser, type AuthUser } from "../../api/auth-api";
 import { errorMessage } from "../../api/api-client";
 import {
@@ -28,7 +28,7 @@ export function SubdomainSite({ site }: { site: PublicSiteData }) {
   const path = normalisePath(window.location.pathname);
   const session = useSession();
   return (
-    <div className="site-shell">
+    <div className="site-shell" style={{ "--site-accent": site.accent } as CSSProperties}>
       <SiteNav site={site} session={session} path={path} />
       <Page site={site} session={session} path={path} />
     </div>
@@ -68,7 +68,10 @@ function SiteNav({ site, session, path }: { site: PublicSiteData; session: Sessi
   if (isOwner) links.push({ href: "/dashboard", label: "Dashboard" });
   return (
     <nav className="site-nav" aria-label="Website">
-      <a className="site-nav-brand" href="/">{site.name}</a>
+      <a className="site-nav-brand" href="/">
+        {site.logoUrl && <img className="site-logo" src={site.logoUrl} alt="" />}
+        {site.name}
+      </a>
       <ul>
         {links.map((link) => (
           <li key={link.href}>
@@ -88,7 +91,7 @@ function SiteNav({ site, session, path }: { site: PublicSiteData; session: Sessi
 }
 
 function Storefront({ site, session, path }: { site: PublicSiteData; session: Session; path: string }) {
-  return site.templateId === "services-studio"
+  return site.businessKind === "service"
     ? <ServicesStudio site={site} />
     : <ProductStore site={site} session={session} path={path} />;
 }
@@ -112,9 +115,10 @@ function ProductStore({ site, session, path }: { site: PublicSiteData; session: 
     : site.products;
 
   return (
-    <main className="site-page site-ecommerce">
+    <main className={`site-page site-ecommerce site-layout-${site.templateLayout}`}>
       <header className="site-hero">
         <div>
+          {site.logoUrl && <img className="site-hero-logo" src={site.logoUrl} alt={`${site.name} logo`} />}
           <p className="site-kicker">{site.name}</p>
           <h1>{site.content.heading || site.name}</h1>
           {site.content.tagline && <p className="site-tagline">{site.content.tagline}</p>}
@@ -418,11 +422,14 @@ function WishlistPage({ site }: { site: PublicSiteData }) {
 
 function ServicesStudio({ site }: { site: PublicSiteData }) {
   return (
-    <main className="site-page site-services">
+    <main className={`site-page site-services site-layout-${site.templateLayout}`}>
       <header className="site-hero">
-        <p className="site-kicker">{site.name}</p>
+        <div>
+          {site.logoUrl && <img className="site-hero-logo" src={site.logoUrl} alt={`${site.name} logo`} />}
+          <p className="site-kicker">{site.name}</p>
         <h1>{site.content.heading || site.name}</h1>
         {site.content.tagline && <p className="site-tagline">{site.content.tagline}</p>}
+        </div>
         <a className="button-primary" href="/services">Book a service on OSS</a>
       </header>
       <section className="site-section" aria-label="Services">

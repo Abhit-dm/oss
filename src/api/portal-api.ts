@@ -83,7 +83,15 @@ export type MyBusiness = {
 
 export type PinCodeSetting = { pinCode: string; active: boolean };
 
-export type WebsiteTemplate = { id: string; name: string; category: string; description: string | null };
+export type WebsiteTemplate = {
+  id: string;
+  name: string;
+  category: string;
+  description: string | null;
+  business_kind: "product" | "service" | null;
+  layout: string;
+  accent: string;
+};
 
 export type AvailableRoute = {
   id: string;
@@ -287,6 +295,15 @@ export const businessApi = {
     apiRequest<PinCodeSetting[]>(`/businesses/${businessId}/delivery-pincodes`, { method: "PUT", body: JSON.stringify({ pinCodes }) }),
   templates: () => apiRequest<{ items: WebsiteTemplate[] }>("/websites/templates"),
   website: (businessId: string) => apiRequest<Record<string, unknown>>(`/businesses/${businessId}/website`),
+  uploadLogo: async (businessId: string, file: File) => {
+    // Same as product photos: the body is a file, so this call builds its own request.
+    const form = new FormData();
+    form.append("logo", file);
+    const response = await fetch(`/api/v1/businesses/${businessId}/website/logo`, { method: "PUT", body: form, credentials: "same-origin" });
+    const body = (await response.json().catch(() => ({}))) as { detail?: string; title?: string };
+    if (!response.ok) throw new Error(body.detail ?? body.title ?? "The logo could not be uploaded.");
+  },
+  removeLogo: (businessId: string) => apiRequest<void>(`/businesses/${businessId}/website/logo`, { method: "DELETE" }),
   setTemplate: (businessId: string, templateId: string) =>
     apiRequest<void>(`/businesses/${businessId}/website/template`, { method: "PUT", body: JSON.stringify({ templateId }) }),
   saveLocation: (businessId: string, location: { latitude: number | null; longitude: number | null }) =>

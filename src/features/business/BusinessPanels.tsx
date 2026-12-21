@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { apiRequest, errorMessage, rupees } from "../../api/api-client";
 import { MapPicker, type LatLng } from "../../ui/maps/MapPicker";
 import { businessApi, orderApi, type OrderSummary, type WebsiteTemplate } from "../../api/portal-api";
+import { TemplatePreview } from "../../ui/templates/TemplatePreview";
 
 export function PincodesPanel({ businessId }: { businessId: string }) {
   const [text, setText] = useState("");
@@ -51,14 +52,18 @@ export function PincodesPanel({ businessId }: { businessId: string }) {
 export function WebsitePanel({
   businessId,
   businessName,
+  businessKind,
   location: savedLocation,
 }: {
   businessId: string;
   businessName: string;
+  businessKind: "product" | "service";
   location: LatLng | null;
 }) {
   const [templates, setTemplates] = useState<WebsiteTemplate[]>([]);
   const [templateId, setTemplateId] = useState("");
+  const [logoVersion, setLogoVersion] = useState(0);
+  const [logoMissing, setLogoMissing] = useState(false);
   const [heading, setHeading] = useState(businessName);
   const [tagline, setTagline] = useState("");
   const [phone, setPhone] = useState("");
@@ -71,7 +76,39 @@ export function WebsitePanel({
     businessApi.templates()
       .then((result) => setTemplates(result.items))
       .catch((caught) => setError(errorMessage(caught, "Could not load templates.")));
-  }, []);
+    // Show the template the site already uses, so the owner sees what is selected.
+    businessApi.website(businessId)
+      .then((site) => {
+        const current = (site as { template_id?: string }).template_id;
+        if (current) setTemplateId(current);
+      })
+      .catch(() => undefined);
+  }, [businessId]);
+
+  const matchingTemplates = templates.filter((template) => !template.business_kind || template.business_kind === businessKind);
+
+  async function uploadLogo(file: File) {
+    setError("");
+    try {
+      await businessApi.uploadLogo(businessId, file);
+      setLogoVersion(Date.now());
+      setLogoMissing(false);
+      setMessage("Logo uploaded. Publish the website to show it.");
+    } catch (caught) {
+      setError(errorMessage(caught, "The logo could not be uploaded."));
+    }
+  }
+
+  async function removeLogo() {
+    setError("");
+    try {
+      await businessApi.removeLogo(businessId);
+      setLogoMissing(true);
+      setMessage("Logo removed.");
+    } catch (caught) {
+      setError(errorMessage(caught, "The logo could not be removed."));
+    }
+  }
 
   async function chooseTemplate(id: string) {
     setError("");
@@ -120,26 +157,65 @@ export function WebsitePanel({
       {message && <p role="status" className="oss-alert oss-alert-success">{message}</p>}
       {error && <p role="alert" className="oss-alert oss-alert-error">{error}</p>}
 
-      <section className="oss-card">
-        <h2 style={{ marginTop: 0, fontSize: 18 }}>1. Choose a template</h2>
+      <section className="oss-card" style={{ display: "grid", gap: 14 }}>
+        <h2 style={{ margin: 0, fontSize: 18 }}>1. Choose a template</h2>
+        <p className="oss-muted" style={{ margin: 0 }}>
+          {businessKind === "service" ? "Templates for service businesses." : "Templates for product businesses."} Pick the layout that fits your business.
+        </p>
+        {!matchingTemplates.length && <p className="oss-muted">No templates are available for your business type yet.</p>}
         <div className="oss-grid-3">
-          {templates.map((template) => (
-            <button
-              key={template.id}
-              type="button"
-              onClick={() => void chooseTemplate(template.id)}
-              className="oss-card"
-              style={{ textAlign: "left", cursor: "pointer", borderColor: template.id === templateId ? "#2f664c" : undefined, borderWidth: template.id === templateId ? 2 : 1 }}
-            >
-              <strong>{template.name}</strong>
-              <div className="oss-muted" style={{ fontSize: 13 }}>{template.description ?? template.category}</div>
-            </button>
-          ))}
+          {matchingTemplates.map((template) => {
+            const chosen = template.id === templateId;
+            return (
+              <button
+                key={template.id}
+                type="button"
+                onClick={() => void chooseTemplate(template.id)}
+                className="oss-card oss-template-card"
+                aria-pressed={chosen}
+              >
+                <TemplatePreview layout={template.layout} accent={template.accent} />
+                <div className="oss-template-card-head">
+                  <strong>{template.name}</strong>
+                  {chosen && <span className="oss-pill oss-pill-cod">Selected</span>}
+                </div>
+                <span className="oss-muted" style={{ fontSize: 13 }}>{template.description ?? template.category}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="oss-card" style={{ display: "grid", gap: 12 }}>
+        <h2 style={{ margin: 0, fontSize: 18 }}>2. Logo (optional)</h2>
+        <p className="oss-muted" style={{ margin: 0 }}>Shown at the top of your website. JPEG, PNG or WebP, up to 2 MB. Choose a template first.</p>
+        <div className="oss-logo-row">
+          <div className="oss-logo-box">
+            {logoMissing
+              ? <span className="oss-muted" style={{ fontSize: 13 }}>No logo yet</span>
+              : <img key={logoVersion} src={`/api/v1/businesses/${businessId}/website/logo?v=${logoVersion}`} alt="Your logo" onError={() => setLogoMissing(true)} />}
+          </div>
+          <div className="oss-actions" style={{ justifyContent: "flex-start" }}>
+            <label className="oss-btn oss-btn-outline" style={{ cursor: "pointer" }}>
+              Choose logo
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                hidden
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (file) void uploadLogo(file);
+                }}
+              />
+            </label>
+            {!logoMissing && <button type="button" className="oss-btn oss-btn-ghost" onClick={() => void removeLogo()}>Remove logo</button>}
+          </div>
         </div>
       </section>
 
       <section className="oss-card" style={{ display: "grid", gap: 14 }}>
-        <h2 style={{ margin: 0, fontSize: 18 }}>2. Your details</h2>
+        <h2 style={{ margin: 0, fontSize: 18 }}>3. Your details</h2>
         <div className="oss-form-grid">
           <label className="oss-field">Heading<input value={heading} onChange={(event) => setHeading(event.target.value)} /></label>
           <label className="oss-field">Tagline<input value={tagline} onChange={(event) => setTagline(event.target.value)} /></label>
@@ -153,7 +229,7 @@ export function WebsitePanel({
       </section>
 
       <section className="oss-card" style={{ display: "grid", gap: 12 }}>
-        <h2 style={{ margin: 0, fontSize: 18 }}>3. Business location</h2>
+        <h2 style={{ margin: 0, fontSize: 18 }}>4. Business location</h2>
         <p className="oss-muted" style={{ margin: 0 }}>Pin your shop or office. The published website shows this location.</p>
         <MapPicker value={location} onChange={setLocation} label="Pin the business location on the map" height={260} />
         <div><button type="button" className="oss-btn oss-btn-outline" onClick={() => void saveLocation()}>Save location</button></div>

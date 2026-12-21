@@ -129,6 +129,7 @@ function BusinessWorkspace() {
           <WebsitePanel
             businessId={current.id}
             businessName={current.name}
+            businessKind={current.businessKind}
             location={current.latitude !== null && current.longitude !== null ? { latitude: current.latitude, longitude: current.longitude } : null}
           />
         )}

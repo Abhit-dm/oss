@@ -906,7 +906,7 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
   app.get("/api/v1/websites/templates", async (_request, response, next) => {
     try {
       const result = await businessDatabase().query(
-        "SELECT id,name,category,description,schema_version FROM website_templates WHERE active=true ORDER BY category,name",
+        "SELECT id,name,category,description,schema_version,business_kind,layout,accent FROM website_templates WHERE active=true ORDER BY category,name",
       );
       response.json({ data: { items: result.rows } });
     } catch (error) {
@@ -937,10 +937,14 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
       requireBusinessOwner(user);
       const body = z.object({ templateId:z.string().min(1).max(80) }).strict().parse(request.body);
       const db = businessDatabase();
-      const owned=await db.query("SELECT id FROM businesses WHERE id=$1::uuid AND owner_user_id=$2::uuid",[request.params.businessId,user.id]);
+      const owned=await db.query<{business_kind:string}>("SELECT business_kind FROM businesses WHERE id=$1::uuid AND owner_user_id=$2::uuid",[request.params.businessId,user.id]);
       if (!owned.rowCount) throw new BusinessError("ACCESS_DENIED",403,"You do not own this business.");
-      const template = await db.query("SELECT id FROM website_templates WHERE id=$1 AND active=true",[body.templateId]);
+      const template = await db.query<{business_kind:string|null}>("SELECT business_kind FROM website_templates WHERE id=$1 AND active=true",[body.templateId]);
       if (!template.rowCount) throw new BusinessError("NOT_FOUND",404,"Template not found.");
+      const kind=template.rows[0]!.business_kind;
+      if (kind && kind !== owned.rows[0]!.business_kind) {
+        throw new BusinessError("VALIDATION_FAILED",422,kind==="service"?"This template is for service businesses.":"This template is for product businesses.");
+      }
       await db.query(
         `INSERT INTO websites (business_id,template_id,draft_configuration,status,last_saved_at)
          VALUES ($1,$2,'{}'::jsonb,'draft',now())

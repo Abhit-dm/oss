@@ -33,6 +33,9 @@ export type PublicSiteData = {
   description: string | null;
   businessKind: "product" | "service";
   templateId: string;
+  templateLayout: "grid" | "showcase" | "minimal" | "menu" | "list" | "feature" | string;
+  accent: string;
+  logoUrl: string | null;
   content: { heading?: string; tagline?: string; phone?: string; address?: string };
   location: LatLng | null;
   products: PublicProduct[];
