@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { errorMessage } from "../../api/api-client";
 import { adminApi, type AdminBusiness } from "../../api/portal-api";
 import { StateMessage } from "../../ui/StateMessage";
+import { DonutChart } from "../../ui/charts/Charts";
 
 type StatusFilter = "all" | "pending_admin_approval" | "active" | "suspended";
 
@@ -75,6 +76,19 @@ export function BusinessesTable() {
           <input className="oss-input" type="search" placeholder="Search by name or web address" value={query} onChange={(event) => setQuery(event.target.value)} />
         </label>
       </div>
+
+      {businesses && businesses.length > 0 && (
+        <div className="oss-chart-card" style={{ marginBottom: "var(--space-4)" }}>
+          <DonutChart
+            label="Businesses by status"
+            segments={[
+              { label: "Waiting for approval", value: counts.pending_admin_approval },
+              { label: "Live", value: counts.active },
+              { label: "Suspended", value: counts.suspended },
+            ]}
+          />
+        </div>
+      )}
 
       <div className="oss-filter-tabs" role="group" aria-label="Filter by status">
         {filters.map((item) => (

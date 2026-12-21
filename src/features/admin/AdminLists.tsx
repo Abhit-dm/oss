@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { errorMessage, rupees } from "../../api/api-client";
 import { adminApi, type AdminOrderRow, type AffiliateRow, type CustomerRow } from "../../api/portal-api";
 import { StateMessage } from "../../ui/StateMessage";
+import { DonutChart } from "../../ui/charts/Charts";
 
 function formatDate(value: string | null): string {
   return value ? new Date(value).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "—";
@@ -88,6 +89,14 @@ export function OrdersTable() {
           </label>
         )}
       </div>
+      {orders && orders.length > 0 && (
+        <div className="oss-chart-card" style={{ marginBottom: "var(--space-4)" }}>
+          <DonutChart
+            label="Orders by status"
+            segments={statuses.map((status) => ({ label: labelFor(status), value: orders.filter((order) => order.status === status).length }))}
+          />
+        </div>
+      )}
       {error && <p className="oss-alert oss-alert-error" role="alert">{error}</p>}
       {orders === null && !error && <p className="oss-muted" role="status">Loading orders…</p>}
       {orders && !orders.length && <StateMessage kind="empty" title="No orders yet">Orders from customers appear here, newest first.</StateMessage>}
