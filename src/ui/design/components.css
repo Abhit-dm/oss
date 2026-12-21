@@ -231,7 +231,8 @@ img { max-width: 100%; display: block; }
   .oss-products { grid-template-columns: repeat(5, 1fr); }
 }
 @media (max-width: 899px) {
-  .oss-hero { grid-template-columns: 1fr; padding: var(--space-6); }
+  .oss-hero { grid-template-columns: minmax(0, 1fr); padding: var(--space-6); }
+  .oss-hero > * { min-width: 0; }
   .oss-hero h1 { font-size: var(--text-h1); }
   .oss-hero-visual { display: none; }
   .oss-shop { grid-template-columns: minmax(0, 1fr); }
@@ -251,6 +252,15 @@ img { max-width: 100%; display: block; }
   .oss-footer-grid { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 480px) {
+  .oss-hero { padding: var(--space-5); }
+  .oss-hero h1 { font-size: 1.85rem; }
+  .oss-hero-lede { font-size: 1rem; }
+  .oss-hero-form-row { flex-wrap: nowrap; }
+  .oss-hero-form-row .oss-input { min-width: 0; }
+  .oss-hero-form-row .oss-btn { flex-shrink: 0; white-space: nowrap; padding: 0 var(--space-4); }
+  .oss-field-hint { overflow-wrap: anywhere; }
+  .oss-hero-trust { flex-wrap: wrap; }
+  .oss-section-head a, .oss-section-head .oss-link { white-space: nowrap; }
   .oss-header-actions .oss-icon-label { display: none; }
   .oss-pincode-label small { display: none; }
 }
