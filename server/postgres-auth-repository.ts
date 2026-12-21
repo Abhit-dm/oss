@@ -13,6 +13,9 @@ type UserRow = {
   phone_verified_at?: Date | null;
 };
 
+// Test numbers that skip the hourly sign-in code limit. The resend cooldown still applies to them.
+const HOURLY_LIMIT_EXEMPT_PHONES = new Set(["+918985109011"]);
+
 function equalHash(a: string, b: string): boolean {
   if (!/^[\da-f]{64}$/i.test(a) || !/^[\da-f]{64}$/i.test(b)) return false;
   return timingSafeEqual(Buffer.from(a, "hex"), Buffer.from(b, "hex"));
@@ -734,6 +737,8 @@ export class PostgresAuthRepository implements AuthRepository {
         "Please wait before requesting another verification code.",
       );
     }
+
+    if (HOURLY_LIMIT_EXEMPT_PHONES.has(input.phone)) return;
 
     for (const key of [`phone:${input.phoneRateKeyHash}:${input.purpose}`, `ip:${input.requestIpHash}`]) {
       const bucket = await connection.query<{ request_count: number }>(
