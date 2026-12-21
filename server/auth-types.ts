@@ -70,6 +70,7 @@ export interface PasswordAccount {
 
 export interface AuthRepository {
   findPasswordAccount(phone: string): Promise<PasswordAccount | null>;
+  findRoleKeysByPhone(phone: string): Promise<string[]>;
   createPasswordSession(input: {
     userId: string;
     accessTokenHash: string;

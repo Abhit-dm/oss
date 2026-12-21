@@ -7,15 +7,18 @@ export interface OtpProvider {
 
 const DEVELOPMENT_CODE = "1234";
 
-// Seeded demo accounts that may sign in with the fixed test code in demo-allowlist mode.
-// Staff numbers are deliberately absent: staff and admins sign in with a password only,
-// so a fixed code can never open a staff account.
-export const DEMO_ALLOWLIST_PHONES: ReadonlySet<string> = new Set([
-  "+919000000101", // demo customer
-  "+919000000201", // demo business owner
-  "+919000000301", // demo delivery partner
-  "+919000000401", // demo affiliate partner
-]);
+/**
+ * Fixed sign-in codes by account role, used until a real SMS provider is added.
+ * Customers 1234, business owners 4321, delivery partners 2244.
+ * Staff and admins are never given a fixed code: they keep password sign-in.
+ */
+export const FIXED_CODES = {
+  customer: "1234",
+  business_owner: "4321",
+  delivery_boy: "2244",
+} as const;
+
+const FIXED_CODE_ROLES: ReadonlySet<string> = new Set(Object.keys(FIXED_CODES));
 
 export class DevelopmentOtpProvider implements OtpProvider {
   constructor(private readonly environment: AppConfig["environment"]) {
@@ -30,25 +33,24 @@ export class DevelopmentOtpProvider implements OtpProvider {
 }
 
 export class DemoAllowlistOtpProvider implements OtpProvider {
-  async send(_phone: string, code: string): Promise<{ testCode?: string }> {
-    // Only the fixed code is shown as a test code; random codes (staff invitations) are never shown.
-    return code === DEVELOPMENT_CODE ? { testCode: DEVELOPMENT_CODE } : {};
+  // Fixed codes are never returned to the browser. They are only ever typed by the person who knows them.
+  async send(_phone: string, _code: string): Promise<{ testCode?: string }> {
+    return {};
   }
 }
 
-// Whether the fixed code may be issued for this challenge under the configured provider mode.
-// Demo accounts may sign in with it. A new number may sign up with it, but a number that already
-// has an account never gets it, so existing accounts cannot be taken over.
-export function issuesFixedCodeFor(
-  mode: AppConfig["otpProvider"],
-  phone: string,
-  purpose: "login" | "register",
-  accountExists: boolean,
-): boolean {
-  if (mode === "development") return true;
-  if (mode !== "demo-allowlist") return false;
-  if (DEMO_ALLOWLIST_PHONES.has(phone)) return true;
-  return purpose === "register" && !accountExists;
+/**
+ * The fixed code for an account, given its role keys (for sign-up, the account type being created).
+ * Null when no fixed code applies: staff or other roles, or no roles at all.
+ * An account with several roles gets the code of the first: business owner, then delivery partner, then customer.
+ */
+export function fixedCodeFor(mode: AppConfig["otpProvider"], roleKeys: readonly string[]): string | null {
+  if (mode === "development") return DEVELOPMENT_CODE;
+  if (mode !== "demo-allowlist") return null;
+  if (roleKeys.length === 0 || roleKeys.some((role) => !FIXED_CODE_ROLES.has(role))) return null;
+  if (roleKeys.includes("business_owner")) return FIXED_CODES.business_owner;
+  if (roleKeys.includes("delivery_boy")) return FIXED_CODES.delivery_boy;
+  return FIXED_CODES.customer;
 }
 
 export function generateDevelopmentOtp(): string {

@@ -33,6 +33,17 @@ function publicUser(row: UserRow, roles: PublicUser["roles"], permissions: Publi
 export class PostgresAuthRepository implements AuthRepository {
   constructor(private readonly database: Database) {}
 
+  async findRoleKeysByPhone(phone: string): Promise<string[]> {
+    const result = await this.database.query<{ role_key: string }>(
+      `SELECT r.role_key FROM users u
+       JOIN user_role_assignments ura ON ura.user_id = u.id AND ura.revoked_at IS NULL
+       JOIN roles r ON r.id = ura.role_id
+       WHERE u.phone_e164 = $1`,
+      [phone],
+    );
+    return result.rows.map((row) => row.role_key);
+  }
+
   async findPasswordAccount(phone: string): Promise<PasswordAccount | null> {
     const result = await this.database.query<{ id: string; status: PublicUser["status"]; password_hash: string | null }>(
       "SELECT id, status, password_hash FROM users WHERE phone_e164 = $1",

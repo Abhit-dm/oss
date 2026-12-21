@@ -9,7 +9,7 @@ import type {
   SessionResult,
   VerifyChallengeResult,
 } from "./auth-types.js";
-import { DemoAllowlistOtpProvider, DevelopmentOtpProvider, generateDevelopmentOtp, generateProviderOtp, issuesFixedCodeFor, type OtpProvider } from "./otp-provider.js";
+import { DemoAllowlistOtpProvider, DevelopmentOtpProvider, fixedCodeFor, generateDevelopmentOtp, generateProviderOtp, type OtpProvider } from "./otp-provider.js";
 import { verifyPassword } from "./password.js";
 import { AppError } from "./errors.js";
 
@@ -111,7 +111,11 @@ export class AuthService {
     if (input.purpose === "register" && accountExists) {
       throw new AuthError("ACCOUNT_EXISTS", 409, "An account already uses this mobile number. Sign in instead.");
     }
-    const otp = provider && issuesFixedCodeFor(this.config.otpProvider, phone, input.purpose, accountExists) ? generateDevelopmentOtp() : "";
+    // Sign-up uses the account type being created; sign-in uses the roles the existing account holds.
+    const roleKeys = input.purpose === "register"
+      ? [registration?.accountType ?? "customer"]
+      : await this.repository.findRoleKeysByPhone(phone);
+    const otp = provider ? fixedCodeFor(this.config.otpProvider, roleKeys) : null;
     if (!otp || !provider) throw new AuthError("OTP_PROVIDER_UNAVAILABLE", 503, "Mobile sign-in is not open for this number yet. Please try again later.");
     const expiresAt = new Date(now.getTime() + this.config.otpTtlSeconds * 1000);
     const resendAfter = new Date(now.getTime() + this.config.otpResendCooldownSeconds * 1000);
@@ -140,7 +144,7 @@ export class AuthService {
       challengeId: id,
       expiresAt: expiresAt.toISOString(),
       retryAfter: resendAfter.toISOString(),
-      ...((this.config.environment !== "production" || this.config.otpProvider === "demo-allowlist") && delivered?.testCode
+      ...(this.config.environment !== "production" && delivered?.testCode
         ? { testCode: delivered.testCode }
         : {}),
     };
@@ -286,7 +290,7 @@ export class AuthService {
       challengeId,
       expiresAt: expiresAt.toISOString(),
       retryAfter: resendAfter.toISOString(),
-      ...((this.config.environment !== "production" || this.config.otpProvider === "demo-allowlist") && delivered?.testCode
+      ...(this.config.environment !== "production" && delivered?.testCode
         ? { testCode: delivered.testCode }
         : {}),
     };
@@ -376,7 +380,7 @@ export class AuthService {
       userId,
       challengeId,
       expiresAt: expiresAt.toISOString(),
-      ...((this.config.environment !== "production" || this.config.otpProvider === "demo-allowlist") && delivered?.testCode
+      ...(this.config.environment !== "production" && delivered?.testCode
         ? { testCode: delivered.testCode }
         : {}),
     };
