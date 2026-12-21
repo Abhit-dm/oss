@@ -59,6 +59,31 @@ export function registerCodLedgerRoutes(app: Express, { database, authenticate }
     };
   }));
 
+  /** The signed-in delivery partner's earnings: delivery fees OSS owes them, split into paid and pending. */
+  app.get("/api/v1/delivery/earnings", handle(async (_request, user) => {
+    const totals = await database.query<{ earned_minor: string; paid_minor: string; pending_minor: string }>(
+      `SELECT COALESCE(SUM(amount_minor), 0) AS earned_minor,
+              COALESCE(SUM(amount_minor) FILTER (WHERE status = 'paid'), 0) AS paid_minor,
+              COALESCE(SUM(amount_minor) FILTER (WHERE status = 'pending'), 0) AS pending_minor
+       FROM oss_payouts WHERE payee_type = 'delivery' AND payee_user_id = $1`,
+      [user.id],
+    );
+    const recent = await database.query(
+      `SELECT p.source_type, p.amount_minor, p.status, p.created_at, o.order_number
+       FROM oss_payouts p LEFT JOIN orders o ON o.id = p.source_id AND p.source_type = 'order'
+       WHERE p.payee_type = 'delivery' AND p.payee_user_id = $1
+       ORDER BY p.created_at DESC LIMIT 50`,
+      [user.id],
+    );
+    const row = totals.rows[0]!;
+    return {
+      earnedMinor: Number(row.earned_minor),
+      paidMinor: Number(row.paid_minor),
+      pendingMinor: Number(row.pending_minor),
+      entries: recent.rows,
+    };
+  }));
+
   /** OSS finance: every delivery boy with a non-zero cash balance. */
   app.get("/api/v1/admin/cod-ledger", handle(async (_request, user) => {
     if (!isFinance(user)) throw new AuthError("ACCESS_DENIED", 403, "Finance access required.");

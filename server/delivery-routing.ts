@@ -357,8 +357,8 @@ export function registerDeliveryRoutingRoutes(app: Express, { database, authenti
       if (!["pending", "approved", "rejected", "suspended"].includes(status)) {
         throw new BusinessError("VALIDATION_FAILED", 422, "Unknown approval status filter.");
       }
-      const result = await database.query<{ id: string; full_name: string; phone: string | null; vehicle_type: string | null; approval_status: string; created_at: string }>(
-        `SELECT id, full_name, phone, vehicle_type, approval_status, created_at
+      const result = await database.query<{ id: string; user_id: string; full_name: string; phone: string | null; vehicle_type: string | null; approval_status: string; created_at: string }>(
+        `SELECT id, user_id, full_name, phone, vehicle_type, approval_status, created_at
          FROM delivery_profiles WHERE approval_status = $1 ORDER BY created_at LIMIT 200`,
         [status],
       );

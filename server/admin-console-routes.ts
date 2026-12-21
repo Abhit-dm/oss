@@ -26,6 +26,13 @@ const createStaffSchema = z.object({
 
 const resetPasswordSchema = z.object({ password: passwordField }).strict();
 
+const accountSchema = z.object({
+  fullName: z.string().min(1).max(160).optional(),
+  phone: z.string().min(1).max(40).optional(),
+  email: z.string().email().max(254).nullable().optional(),
+  vehicleType: z.string().trim().min(1).max(60).nullable().optional(),
+}).strict();
+
 function requireRole(user: PublicUser, roleKeys: readonly string[]): void {
   if (!user.roles.some((role) => roleKeys.includes(role.key))) {
     throw new AuthError("ACCESS_DENIED", 403, "You do not have access to this resource.");
@@ -115,6 +122,59 @@ export function registerAdminConsoleRoutes(app: Express, { database, authenticat
         "INSERT INTO platform_audit_logs (actor_id, action, target_type, target_id, reason) VALUES ($1, 'staff.password_reset', 'user', $2, NULL)",
         [user.id, request.params.userId],
       );
+      response.status(204).end();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Super admin fixes wrong details on a business owner or delivery partner account. The mobile number is the login,
+  // so it must stay unique. Only the field names go into the audit log, not the values.
+  app.patch("/api/v1/admin/accounts/:userId", async (request, response, next) => {
+    try {
+      const user = await authenticate(request);
+      requireRole(user, ["super_admin"]);
+      const body = accountSchema.parse(request.body);
+      const userId = request.params.userId;
+      const fullName = body.fullName === undefined ? undefined : normalizeFullName(body.fullName);
+      const phone = body.phone === undefined ? undefined : normalizePhone(body.phone);
+      const email = normalizeEmail(body.email ?? null);
+      const changed = [
+        ...(fullName !== undefined ? ["fullName"] : []),
+        ...(phone !== undefined ? ["phone"] : []),
+        ...(body.email !== undefined ? ["email"] : []),
+        ...(body.vehicleType !== undefined ? ["vehicleType"] : []),
+      ];
+      if (!changed.length) throw new BusinessError("VALIDATION_FAILED", 422, "Nothing to change.");
+      await database.transaction(async (tx) => {
+        const target = await tx.query("SELECT id FROM users WHERE id = $1", [userId]);
+        if (!target.rowCount) throw new BusinessError("NOT_FOUND", 404, "Account not found.");
+        if (phone !== undefined) {
+          const taken = await tx.query("SELECT id FROM users WHERE phone_e164 = $1 AND id <> $2", [phone, userId]);
+          if (taken.rowCount) throw new BusinessError("CONFLICT", 409, "That mobile number already belongs to another account.");
+        }
+        if (email) {
+          const taken = await tx.query("SELECT id FROM users WHERE lower(email) = $1 AND id <> $2", [email, userId]);
+          if (taken.rowCount) throw new BusinessError("CONFLICT", 409, "That email already belongs to another account.");
+        }
+        await tx.query(
+          `UPDATE users SET full_name = COALESCE($2, full_name), phone_e164 = COALESCE($3, phone_e164),
+                 email = CASE WHEN $4::boolean THEN $5 ELSE email END, updated_at = now()
+           WHERE id = $1`,
+          [userId, fullName ?? null, phone ?? null, body.email !== undefined, email],
+        );
+        await tx.query(
+          `UPDATE delivery_profiles SET full_name = COALESCE($2, full_name), phone = COALESCE($3, phone),
+                 email = CASE WHEN $4::boolean THEN $5 ELSE email END,
+                 vehicle_type = CASE WHEN $6::boolean THEN $7 ELSE vehicle_type END, updated_at = now()
+           WHERE user_id = $1`,
+          [userId, fullName ?? null, phone ?? null, body.email !== undefined, email, body.vehicleType !== undefined, body.vehicleType ?? null],
+        );
+        await tx.query(
+          "INSERT INTO platform_audit_logs (actor_id, action, target_type, target_id, new_value, reason) VALUES ($1, 'account.updated', 'user', $2, $3::jsonb, NULL)",
+          [user.id, userId, JSON.stringify({ fields: changed })],
+        );
+      });
       response.status(204).end();
     } catch (error) {
       next(error);

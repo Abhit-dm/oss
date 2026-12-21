@@ -133,6 +133,7 @@ export type DeliveryProfileInput = {
 
 export type PendingDeliveryProfile = {
   id: string;
+  user_id: string;
   full_name: string;
   phone: string | null;
   vehicle_type: string | null;
@@ -147,6 +148,10 @@ export type AdminBusiness = {
   status: string;
   requested_subdomain: string | null;
   created_at: string;
+  owner_user_id: string;
+  owner_name: string;
+  owner_phone: string;
+  owner_email: string | null;
 };
 
 export type OrderSummary = {
@@ -319,6 +324,9 @@ export const adminApi = {
   setDeliveryApproval: (profileId: string, status: "approved" | "rejected" | "suspended") =>
     apiRequest<void>(`/admin/delivery-profiles/${profileId}/approval`, { method: "PATCH", body: JSON.stringify({ status }) }),
   businesses: () => apiRequest<{ items: AdminBusiness[] }>("/admin/businesses"),
+  /** Super admin: correct a business owner's or delivery partner's details. Only the fields given change. */
+  updateAccount: (userId: string, input: { fullName?: string; phone?: string; email?: string | null; vehicleType?: string | null }) =>
+    apiRequest<void>(`/admin/accounts/${userId}`, { method: "PATCH", body: JSON.stringify(input) }),
   setBusinessStatus: (businessId: string, status: string, reason?: string) =>
     apiRequest<void>(`/admin/businesses/${businessId}/status`, { method: "PATCH", body: JSON.stringify({ status, reason }) }),
   recordCashPayment: (businessId: string, input: { amountMinor: number; receiptReference: string }) =>

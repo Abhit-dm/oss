@@ -93,8 +93,8 @@ function AdminConsole({ user }: { user: AuthUser }) {
         </div>
 
         {active.key === "overview" && <AdminOverview onNavigate={(section) => setCurrent(section)} />}
-        {active.key === "approvals" && <ApprovalsQueue />}
-        {active.key === "businesses" && <BusinessesTable />}
+        {active.key === "approvals" && <ApprovalsQueue canEdit={isSuperAdmin} />}
+        {active.key === "businesses" && <BusinessesTable canEdit={isSuperAdmin} />}
         {active.key === "orders" && <OrdersTable />}
         {active.key === "customers" && <CustomersTable />}
         {active.key === "affiliates" && <AffiliatesTable canManage={isSuperAdmin} />}

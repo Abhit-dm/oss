@@ -1,15 +1,16 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { apiRequest, errorMessage } from "../../api/api-client";
 import { adminApi, type AdminBusiness, type PendingDeliveryProfile } from "../../api/portal-api";
 import { StateMessage } from "../../ui/StateMessage";
+import { AccountEditor } from "./AccountEditor";
 
 const CASH_SUBSCRIPTION_MINOR = 99900;
 
 // Everything waiting for an OSS decision. Business and partner decisions both start here.
-export function ApprovalsQueue() {
+export function ApprovalsQueue({ canEdit = false }: { canEdit?: boolean }) {
   return (
     <div className="oss-admin-stack">
-      <DeliveryApprovals />
+      <DeliveryApprovals canEdit={canEdit} />
       <BusinessApprovals />
       <ListingApprovals />
     </div>
@@ -94,21 +95,29 @@ export function ListingApprovals() {
   );
 }
 
-export function DeliveryApprovals() {
+type DeliveryFilter = "pending" | "approved";
+
+export function DeliveryApprovals({ canEdit = false }: { canEdit?: boolean }) {
+  const [filter, setFilter] = useState<DeliveryFilter>("pending");
   const [profiles, setProfiles] = useState<PendingDeliveryProfile[] | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   async function refresh() {
     try {
-      setProfiles(await adminApi.pendingDeliveryProfiles("pending"));
+      setProfiles(await adminApi.pendingDeliveryProfiles(filter));
+      setError("");
     } catch (caught) {
       setError(errorMessage(caught, "Could not load delivery partner applications."));
     }
   }
 
   useEffect(() => {
+    setProfiles(null);
     void refresh();
-  }, []);
+    // refresh reads the current filter; it changes only when the filter does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filter]);
 
   async function decide(profileId: string, status: "approved" | "rejected") {
     setError("");
@@ -123,25 +132,48 @@ export function DeliveryApprovals() {
   return (
     <section className="oss-card" aria-labelledby="delivery-apps-title">
       <div className="oss-admin-card-head">
-        <h2 id="delivery-apps-title">Delivery partner applications</h2>
-        {profiles && <span className="oss-count">{profiles.length} waiting</span>}
+        <h2 id="delivery-apps-title">Delivery partners</h2>
+        <div className="oss-filter-tabs" role="group" aria-label="Filter delivery partners">
+          <button type="button" aria-pressed={filter === "pending"} onClick={() => setFilter("pending")}>Waiting</button>
+          <button type="button" aria-pressed={filter === "approved"} onClick={() => setFilter("approved")}>Approved</button>
+        </div>
       </div>
       {error && <p className="oss-alert oss-alert-error" role="alert">{error}</p>}
-      {profiles === null && !error && <p className="oss-muted" role="status">Loading applications…</p>}
+      {profiles === null && !error && <p className="oss-muted" role="status">Loading delivery partners…</p>}
       {profiles && !profiles.length && !error && (
-        <StateMessage kind="empty" title="No partner applications waiting">New delivery partner profiles appear here for review.</StateMessage>
+        <StateMessage kind="empty" title={filter === "pending" ? "No partner applications waiting" : "No approved partners yet"}>
+          {filter === "pending" ? "New delivery partner profiles appear here for review." : "Approved partners appear here."}
+        </StateMessage>
       )}
       {profiles?.map((profile) => (
-        <div key={profile.id} className="oss-admin-row">
-          <div>
-            <strong>{profile.full_name}</strong>
-            <span className="oss-muted"> · {profile.vehicle_type ?? "vehicle not given"} · {profile.phone ?? "no phone"}</span>
+        <Fragment key={profile.id}>
+          <div className="oss-admin-row">
+            <div>
+              <strong>{profile.full_name}</strong>
+              <span className="oss-muted"> · {profile.vehicle_type ?? "vehicle not given"} · {profile.phone ?? "no phone"}</span>
+            </div>
+            <div className="oss-actions">
+              {canEdit && (
+                <button type="button" className="oss-btn oss-btn-ghost" onClick={() => setEditingId(editingId === profile.id ? null : profile.id)}>Edit details</button>
+              )}
+              {filter === "pending" && (
+                <>
+                  <button type="button" className="oss-btn oss-btn-outline" onClick={() => void decide(profile.id, "rejected")}>Reject</button>
+                  <button type="button" className="oss-btn oss-btn-primary" onClick={() => void decide(profile.id, "approved")}>Approve</button>
+                </>
+              )}
+            </div>
           </div>
-          <div className="oss-actions">
-            <button type="button" className="oss-btn oss-btn-primary" onClick={() => void decide(profile.id, "approved")}>Approve</button>
-            <button type="button" className="oss-btn oss-btn-outline" onClick={() => void decide(profile.id, "rejected")}>Reject</button>
-          </div>
-        </div>
+          {editingId === profile.id && (
+            <AccountEditor
+              userId={profile.user_id}
+              showVehicle
+              initial={{ fullName: profile.full_name, phone: profile.phone ?? "", email: null, vehicleType: profile.vehicle_type }}
+              onSaved={() => { setEditingId(null); void refresh(); }}
+              onCancel={() => setEditingId(null)}
+            />
+          )}
+        </Fragment>
       ))}
     </section>
   );

@@ -12,7 +12,7 @@ import {
 import { PortalShell } from "../../app/PortalShell";
 import { NotificationsList } from "../business/NotificationsList";
 import { monthlyApi, type MonthlyStop } from "../../api/monthly-api";
-import { codApi, type CodBalance } from "../../api/cod-api";
+import { codApi, type CodBalance, type DeliveryEarnings } from "../../api/cod-api";
 import { RouteMap } from "../../ui/maps/RouteMap";
 
 const nextStatus: Record<string, string | undefined> = {
@@ -89,6 +89,7 @@ function DeliveryWorkspace() {
     <>
       <Captain initialAvailability={profile?.availability ?? "offline"} name={profile?.fullName ?? ""} />
       <CashBalance />
+      <EarningsCard />
       <MonthlyStops />
     </>
   );
@@ -115,6 +116,36 @@ function CashBalance() {
           {balance.entries.slice(0, 10).map((entry, index) => (
             <p key={index} className="oss-muted" style={{ margin: 0 }}>
               {entry.kind === "collected" ? "Collected" : "Handed in"} {rupees(Number(entry.amount_minor))}{entry.order_number ? ` · ${entry.order_number}` : ""}
+            </p>
+          ))}
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Delivery fees OSS owes this partner, split into paid and still pending. */
+function EarningsCard() {
+  const [earnings, setEarnings] = useState<DeliveryEarnings | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    codApi.myEarnings()
+      .then(setEarnings)
+      .catch((caught) => setError(errorMessage(caught, "Your earnings could not be loaded.")));
+  }, []);
+
+  return (
+    <section className="oss-card" style={{ maxWidth: 680, margin: "24px auto", display: "grid", gap: 8 }} aria-labelledby="earnings-title">
+      <h2 id="earnings-title" style={{ marginTop: 0 }}>Your earnings</h2>
+      {error && <p role="alert" className="oss-alert oss-alert-error">{error}</p>}
+      {earnings && (
+        <>
+          <p><strong>{rupees(earnings.earnedMinor)}</strong> <span className="oss-muted">earned · paid {rupees(earnings.paidMinor)} · pending {rupees(earnings.pendingMinor)}</span></p>
+          {earnings.entries.length === 0 && <p className="oss-muted">No delivery fees yet. They appear here once a delivery is completed.</p>}
+          {earnings.entries.slice(0, 10).map((entry, index) => (
+            <p key={index} className="oss-muted" style={{ margin: 0 }}>
+              {rupees(Number(entry.amount_minor))} · {entry.status}{entry.order_number ? ` · ${entry.order_number}` : ""} · {new Date(entry.created_at).toLocaleDateString("en-IN")}
             </p>
           ))}
         </>

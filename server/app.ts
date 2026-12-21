@@ -2319,7 +2319,7 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
       const db = businessDatabase();
       const result = await db.query(
         `SELECT b.id,b.name,b.business_kind,b.status,b.requested_subdomain,b.created_at,
-                c.name AS category_name,u.full_name AS owner_name,u.phone_e164 AS owner_phone
+                c.name AS category_name,u.id AS owner_user_id,u.full_name AS owner_name,u.phone_e164 AS owner_phone,u.email AS owner_email
          FROM businesses b JOIN business_categories c ON c.id=b.category_id
          JOIN users u ON u.id=b.owner_user_id ORDER BY b.created_at DESC LIMIT 200`,
       );
@@ -2560,6 +2560,14 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
               "INSERT INTO oss_payouts (payee_type,payee_business_id,source_type,source_id,amount_minor) VALUES ('business',$1,'order',$2,$3) ON CONFLICT DO NOTHING",
               [row.business_id,row.id,businessShare],
             );
+            // The OSS platform fee on main-site orders is OSS commission. Subdomain orders carry no fee, so nothing is written for them.
+            if(Number(row.platform_fee_minor)>0){
+              await executor.query(
+                `INSERT INTO billing_commissions (business_id,source_type,source_reference,gross_minor,commission_minor,tax_minor,vendor_payable_minor,idempotency_key)
+                 VALUES ($1,'order',$2,$3,$4,0,$5,$6) ON CONFLICT DO NOTHING`,
+                [row.business_id,row.order_number,Number(row.subtotal_minor)-Number(row.discount_minor),Number(row.platform_fee_minor),businessShare,`order-commission:${row.order_number}`],
+              );
+            }
             if(Number(row.delivery_fee_minor)>0){
               await executor.query(
                 "INSERT INTO oss_payouts (payee_type,payee_business_id,payee_user_id,source_type,source_id,amount_minor) VALUES ('delivery',$1,$2,'order',$3,$4) ON CONFLICT DO NOTHING",

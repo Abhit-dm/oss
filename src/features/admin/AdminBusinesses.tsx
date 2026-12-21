@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { errorMessage } from "../../api/api-client";
 import { adminApi, type AdminBusiness } from "../../api/portal-api";
 import { StateMessage } from "../../ui/StateMessage";
 import { DonutChart } from "../../ui/charts/Charts";
+import { AccountEditor } from "./AccountEditor";
 
 type StatusFilter = "all" | "pending_admin_approval" | "active" | "suspended";
 
@@ -19,11 +20,12 @@ const statusLabel: Record<string, string> = {
   suspended: "Suspended",
 };
 
-export function BusinessesTable() {
+export function BusinessesTable({ canEdit = false }: { canEdit?: boolean }) {
   const [businesses, setBusinesses] = useState<AdminBusiness[] | null>(null);
   const [filter, setFilter] = useState<StatusFilter>("all");
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
+  const [editingOwnerId, setEditingOwnerId] = useState<string | null>(null);
 
   async function refresh() {
     try {
@@ -114,18 +116,22 @@ export function BusinessesTable() {
                 <th scope="col">Business</th>
                 <th scope="col">Type</th>
                 <th scope="col">Web address</th>
+                <th scope="col">Owner</th>
                 <th scope="col">Status</th>
                 <th scope="col"><span className="oss-sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
               {visible.map((business) => (
-                <tr key={business.id}>
+                <Fragment key={business.id}>
+                <tr>
                   <td><strong>{business.name}</strong></td>
                   <td>{business.business_kind === "service" ? "Service" : "Products"}</td>
                   <td>{business.requested_subdomain ? `${business.requested_subdomain}.oss.abhitcare.cloud` : "—"}</td>
+                  <td>{business.owner_name}<div className="oss-muted">{business.owner_phone}</div></td>
                   <td><span className={`oss-pill ${business.status === "active" ? "oss-pill-cod" : business.status === "suspended" ? "oss-pill-danger" : "oss-pill-plan"}`}>{statusLabel[business.status] ?? business.status}</span></td>
                   <td className="num">
+                    {canEdit && <button type="button" className="oss-btn oss-btn-ghost" onClick={() => setEditingOwnerId(editingOwnerId === business.id ? null : business.id)}>Edit owner</button>}
                     {business.status === "suspended" ? (
                       <button type="button" className="oss-btn oss-btn-outline" onClick={() => void setStatus(business, "active")}>Reactivate</button>
                     ) : business.status === "active" ? (
@@ -135,6 +141,19 @@ export function BusinessesTable() {
                     )}
                   </td>
                 </tr>
+                {editingOwnerId === business.id && (
+                  <tr>
+                    <td colSpan={6}>
+                      <AccountEditor
+                        userId={business.owner_user_id}
+                        initial={{ fullName: business.owner_name, phone: business.owner_phone, email: business.owner_email }}
+                        onSaved={() => { setEditingOwnerId(null); void refresh(); }}
+                        onCancel={() => setEditingOwnerId(null)}
+                      />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>
