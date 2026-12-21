@@ -66,7 +66,8 @@
 .site-price strong { font-size: 1.125rem; color: var(--color-text); }
 .site-muted { color: var(--color-text-muted); font-size: var(--text-caption); }
 .site-card .site-card-actions { margin-top: 10px; }
-.site-card .site-card-actions .oss-btn { flex: 1; justify-content: center; }
+.site-card .site-card-actions { flex-direction: column; }
+.site-card .site-card-actions .oss-btn { width: 100%; justify-content: center; white-space: nowrap; }
 .site-cart-list .site-card { flex-direction: row; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 16px; }
 .site-cart-list .site-card:hover { transform: none; }
 .site-cart-list .site-card strong { flex: 1; }
