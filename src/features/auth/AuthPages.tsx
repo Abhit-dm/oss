@@ -227,7 +227,6 @@ function CodeAuth({ mode, role }: { mode: AuthMode; role: SignUpRole }) {
   const [mobile, setMobile] = useState("");
   const [code, setCode] = useState("");
   const [challengeId, setChallengeId] = useState("");
-  const [testCode, setTestCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -247,7 +246,6 @@ function CodeAuth({ mode, role }: { mode: AuthMode; role: SignUpRole }) {
           : {}),
       });
       setChallengeId(challenge.challengeId);
-      setTestCode(challenge.testCode ?? "");
       setCode("");
       setStep("code");
     } catch (requestError) {
@@ -282,9 +280,6 @@ function CodeAuth({ mode, role }: { mode: AuthMode; role: SignUpRole }) {
           <h1 id="auth-title">Enter your code</h1>
           <p className="oss-auth-lead">We sent a one-time code to {displayNumber(mobile)}.</p>
         </div>
-        {testCode && (
-          <p className="oss-test-code" role="status">Test mode: use the code <strong>{testCode}</strong></p>
-        )}
         <form className="oss-auth-form" onSubmit={verify}>
           <label className="oss-field" htmlFor="auth-code">
             One-time code
