@@ -34,6 +34,7 @@ import { deliveryFeeFor, registerDeliveryPricingRoutes } from "./delivery-pricin
 import { channelFor, isSubdomainHost } from "./sales-channel.js";
 import { businessRoleFor } from "./staff-access.js";
 import { registerStaffRoutes } from "./staff-routes.js";
+import { registerMonthlyOrderRoutes } from "./monthly-order-routes.js";
 import {
   addOrderToRoute,
   assertPinCodeServiceable,
@@ -591,6 +592,7 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
     registerOrderFulfilmentRoutes(app, { database, authenticate });
     registerDeliveryPricingRoutes(app, { database, authenticate });
     registerStaffRoutes(app, { database, authenticate });
+    registerMonthlyOrderRoutes(app, { database, authenticate });
     registerBusinessRoutes(app, { database, authenticate });
     registerAdminConsoleRoutes(app, { database, authenticate });
     registerCatalogRoutes(app, { database, authenticate });

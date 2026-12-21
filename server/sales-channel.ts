@@ -9,3 +9,6 @@ export function isSubdomainHost(hostname: string): boolean {
 export function channelFor(hostname: string): "oss" | "subdomain" {
   return isSubdomainHost(hostname) ? "subdomain" : "oss";
 }
+
+/** Platform fee on product orders placed through the OSS platform. Customers never see it. Service and hotel bookings pay 1% instead. */
+export const PRODUCT_PLATFORM_FEE_PERCENT = 3;
