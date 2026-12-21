@@ -58,6 +58,7 @@ export function OrdersPage() {
           <div className="oss-page-head">
             <div>
               <h1>Your orders</h1>
+              <a className="oss-btn oss-btn-outline" href="/monthly-orders">Monthly orders</a>
               <p className="oss-muted" style={{ marginTop: 4, fontSize: "var(--text-small)" }}>
                 Open an order to see its items. Buy again adds them to your cart for that store.
               </p>

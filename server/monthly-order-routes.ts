@@ -138,14 +138,14 @@ export function registerMonthlyOrderRoutes(app: Express, { database, authenticat
     if (businessId) {
       const role = await businessRoleFor(database, user, businessId);
       if (!role && !user.roles.some((item) => item.key === "super_admin")) throw new AuthError("ACCESS_DENIED", 403, "You do not work for this business.");
-      orders = await database.query("SELECT * FROM monthly_orders WHERE business_id = $1 ORDER BY created_at DESC", [businessId]);
+      orders = await database.query("SELECT o.*, b.name AS business_name FROM monthly_orders o JOIN businesses b ON b.id = o.business_id WHERE o.business_id = $1 ORDER BY o.created_at DESC", [businessId]);
     } else {
-      orders = await database.query("SELECT * FROM monthly_orders WHERE customer_id = $1 ORDER BY created_at DESC", [user.id]);
+      orders = await database.query("SELECT o.*, b.name AS business_name FROM monthly_orders o JOIN businesses b ON b.id = o.business_id WHERE o.customer_id = $1 ORDER BY o.created_at DESC", [user.id]);
     }
     const ids = orders.rows.map((order) => String(order.id));
     const deliveries = ids.length
       ? await database.query(
-        `SELECT id, monthly_order_id, sequence, to_char(scheduled_date, 'YYYY-MM-DD') AS scheduled_date, status, moved_count, delivered_at
+        `SELECT id, monthly_order_id, sequence, to_char(scheduled_date, 'YYYY-MM-DD') AS scheduled_date, status, moved_count, delivered_at, assigned_delivery_user_id
          FROM monthly_order_deliveries WHERE monthly_order_id = ANY($1::uuid[]) ORDER BY sequence`,
         [ids],
       )
@@ -205,6 +205,66 @@ export function registerMonthlyOrderRoutes(app: Express, { database, authenticat
     return { id: deliveryId, scheduledDate: body.date };
   }));
 
+  /** The owner or staff names the delivery boy for a stop. That delivery boy is paid for it. */
+  app.post("/api/v1/monthly-orders/deliveries/:deliveryId/assign", handle(async (request, user) => {
+    const deliveryId = requireUuid(String(request.params.deliveryId));
+    const body = z.object({ deliveryUserId: z.string().uuid() }).strict().parse(request.body);
+    const found = await database.query<{ business_id: string; status: string; order_number: string }>(
+      `SELECT o.business_id, d.status, o.order_number FROM monthly_order_deliveries d JOIN monthly_orders o ON o.id = d.monthly_order_id WHERE d.id = $1`,
+      [deliveryId],
+    );
+    const row = found.rows[0];
+    if (!row) throw new BusinessError("NOT_FOUND", 404, "Delivery not found.");
+    const role = await businessRoleFor(database, user, row.business_id);
+    if (!role && !user.roles.some((item) => item.key === "super_admin")) throw new AuthError("ACCESS_DENIED", 403, "You do not work for this business.");
+    if (row.status !== "scheduled") throw new BusinessError("INVALID_STATE", 409, "Only a scheduled delivery can be assigned.");
+    const driver = await database.query(
+      "SELECT 1 FROM delivery_profiles WHERE user_id = $1 AND business_id = $2 AND approval_status = 'approved'",
+      [body.deliveryUserId, row.business_id],
+    );
+    if (!driver.rowCount) throw new BusinessError("NOT_SERVICEABLE", 422, "That delivery boy is not approved for this business.");
+    await database.transaction(async (executor) => {
+      await executor.query("UPDATE monthly_order_deliveries SET assigned_delivery_user_id = $2 WHERE id = $1", [deliveryId, body.deliveryUserId]);
+      await notifyUsers(executor, [body.deliveryUserId], {
+        kind: "monthly_delivery.assigned",
+        title: `Monthly delivery assigned (${row.order_number})`,
+        body: "Open the delivery screen to see your stops.",
+        link: "/delivery",
+      });
+    });
+    return { id: deliveryId, assignedDeliveryUserId: body.deliveryUserId };
+  }));
+
+  /** Approved delivery boys who work for this business, for the owner's assign list. */
+  app.get("/api/v1/businesses/:businessId/delivery-boys", handle(async (request, user) => {
+    const businessId = requireUuid(String(request.params.businessId));
+    const role = await businessRoleFor(database, user, businessId);
+    if (!role && !user.roles.some((item) => item.key === "super_admin")) throw new AuthError("ACCESS_DENIED", 403, "You do not work for this business.");
+    const result = await database.query(
+      "SELECT user_id, full_name FROM delivery_profiles WHERE business_id = $1 AND approval_status = 'approved' ORDER BY full_name",
+      [businessId],
+    );
+    return { items: result.rows };
+  }));
+
+  /** Monthly stops assigned to the signed-in delivery boy that are still to do. */
+  app.get("/api/v1/monthly-orders/assigned", handle(async (_request, user) => {
+    const result = await database.query(
+      `SELECT d.id, o.order_number, o.delivery_address, o.payment_status, to_char(d.scheduled_date, 'YYYY-MM-DD') AS scheduled_date
+       FROM monthly_order_deliveries d JOIN monthly_orders o ON o.id = d.monthly_order_id
+       WHERE d.assigned_delivery_user_id = $1 AND d.status = 'scheduled' ORDER BY d.scheduled_date, o.order_number`,
+      [user.id],
+    );
+    return { items: result.rows };
+  }));
+
+  /** OSS finance view: every monthly order, so the office can record the payment. */
+  app.get("/api/v1/monthly-orders/admin", handle(async (_request, user) => {
+    if (!user.roles.some((role) => role.key === "super_admin" || role.key === "finance_admin")) throw new AuthError("ACCESS_DENIED", 403, "Finance access required.");
+    const orders = await database.query("SELECT o.*, b.name AS business_name FROM monthly_orders o JOIN businesses b ON b.id = o.business_id ORDER BY o.created_at DESC LIMIT 300");
+    return { items: orders.rows };
+  }));
+
   /**
    * Marks one scheduled delivery as delivered. Only after the monthly payment is recorded.
    * Creates what OSS owes: the business's sale less the platform fee, and the delivery charge for the delivery boy.
@@ -223,13 +283,18 @@ export function registerMonthlyOrderRoutes(app: Express, { database, authenticat
     const row = found.rows[0];
     if (!row) throw new BusinessError("NOT_FOUND", 404, "Delivery not found.");
     const role = await businessRoleFor(database, user, row.business_id);
-    if (!role && !user.roles.some((item) => item.key === "super_admin")) throw new AuthError("ACCESS_DENIED", 403, "You do not work for this business.");
+    const assignedTo = (await database.query<{ assigned_delivery_user_id: string | null }>(
+      "SELECT assigned_delivery_user_id FROM monthly_order_deliveries WHERE id = $1",
+      [deliveryId],
+    )).rows[0]?.assigned_delivery_user_id ?? null;
+    const isAssignedDriver = assignedTo !== null && String(assignedTo) === String(user.id);
+    if (!role && !isAssignedDriver && !user.roles.some((item) => item.key === "super_admin")) throw new AuthError("ACCESS_DENIED", 403, "You do not work for this business.");
     if (row.status !== "scheduled") throw new BusinessError("INVALID_STATE", 409, "This delivery is already done.");
+    if (!assignedTo) throw new BusinessError("NOT_ASSIGNED", 409, "Name the delivery boy for this stop before marking it delivered.");
     if (row.payment_status !== "paid") throw new BusinessError("PAYMENT_PENDING", 409, "Record the monthly payment before delivering.");
 
     const sale = Number(row.per_delivery_subtotal_minor) + Number(row.per_delivery_tax_minor) - Number(row.per_delivery_platform_fee_minor);
     const deliveryCharge = Number(row.per_delivery_fee_minor);
-    const isDeliveryBoy = user.roles.some((item) => item.key === "delivery_boy");
     await database.transaction(async (executor: QueryExecutor) => {
       await executor.query(
         "UPDATE monthly_order_deliveries SET status = 'delivered', delivered_at = now(), delivered_by = $2 WHERE id = $1",
@@ -244,7 +309,7 @@ export function registerMonthlyOrderRoutes(app: Express, { database, authenticat
         await executor.query(
           `INSERT INTO oss_payouts (payee_type, payee_business_id, payee_user_id, source_type, source_id, amount_minor)
            VALUES ('delivery', $1, $2, 'monthly_delivery', $3, $4)`,
-          [row.business_id, isDeliveryBoy ? user.id : null, deliveryId, deliveryCharge],
+          [row.business_id, assignedTo, deliveryId, deliveryCharge],
         );
       }
       const remaining = await executor.query(

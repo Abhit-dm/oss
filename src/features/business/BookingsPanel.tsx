@@ -34,7 +34,8 @@ export function BookingsPanel({ businessId }: { businessId: string }) {
   async function load() {
     const [list, commission] = await Promise.all([
       apiRequest<{ items: Booking[] }>(`/businesses/${businessId}/appointments`),
-      apiRequest<{ items: CommissionInvoice[] }>(`/businesses/${businessId}/commission-invoices`),
+      // Staff cannot see commission invoices; the owner can.
+      apiRequest<{ items: CommissionInvoice[] }>(`/businesses/${businessId}/commission-invoices`).catch(() => ({ items: [] as CommissionInvoice[] })),
     ]);
     setBookings(list.items);
     setInvoices(commission.items);

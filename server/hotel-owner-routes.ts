@@ -4,6 +4,7 @@ import type { Database } from "./database.js";
 import type { PublicUser } from "./auth-types.js";
 import { AuthError } from "./auth-service.js";
 import { BusinessError } from "./business-service.js";
+import { businessRoleFor } from "./staff-access.js";
 import { postAutoEntry, todayInIndia } from "./auto-journal.js";
 
 type RouteDependencies = {
@@ -42,8 +43,9 @@ export function registerHotelOwnerRoutes(app: Express, { database, authenticate 
     );
     const row = found.rows[0];
     const isSuperAdmin = user.roles.some((role) => role.key === "super_admin");
-    if (!row || (String(row.owner_user_id) !== String(user.id) && !isSuperAdmin)) {
-      throw new AuthError("ACCESS_DENIED", 403, "You do not own this hotel.");
+    const role = row ? await businessRoleFor(database, user, row.business_id) : null;
+    if (!row || (!role && !isSuperAdmin)) {
+      throw new AuthError("ACCESS_DENIED", 403, "You do not work for this hotel.");
     }
     if (row.status !== "pending_confirmation") throw new BusinessError("INVALID_STATE", 409, "Only a pending reservation can be confirmed or rejected.");
     return row;

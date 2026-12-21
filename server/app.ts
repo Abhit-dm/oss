@@ -28,7 +28,7 @@ import { registerOnboardingRoutes } from "./onboarding-routes.js";
 import { registerServiceBookingRoutes } from "./service-booking-routes.js";
 import { registerOrderHistoryRoutes } from "./order-history-routes.js";
 import { registerHotelOwnerRoutes } from "./hotel-owner-routes.js";
-import { notifyBusinessOwner, registerNotificationRoutes } from "./notifications.js";
+import { notifyBusinessOwner, notifyUsers, registerNotificationRoutes } from "./notifications.js";
 import { registerOrderFulfilmentRoutes } from "./order-fulfilment-routes.js";
 import { deliveryFeeFor, registerDeliveryPricingRoutes } from "./delivery-pricing.js";
 import { channelFor, isSubdomainHost } from "./sales-channel.js";
@@ -714,6 +714,22 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
       if (!plan.rowCount) throw new BusinessError("NOT_FOUND", 404, "Subscription plan not found.");
       await db.transaction(async (executor) => {
         await executor.query("UPDATE businesses SET status='pending_admin_approval', updated_at=now() WHERE id=$1", [request.params.businessId]);
+        // "Other" needs an OSS team member to give the business a proper category.
+        const category = await executor.query<{ code: string }>(
+          "SELECT bc.code FROM businesses b JOIN business_categories bc ON bc.id = b.category_id WHERE b.id = $1",
+          [request.params.businessId],
+        );
+        if (/_other$/.test(category.rows[0]?.code ?? "")) {
+          const oss = await executor.query<{ user_id: string }>(
+            "SELECT DISTINCT ura.user_id FROM user_role_assignments ura JOIN roles r ON r.id = ura.role_id AND ura.revoked_at IS NULL WHERE r.role_key IN ('super_admin','oss_employee')",
+          );
+          await notifyUsers(executor, oss.rows.map((row) => String(row.user_id)), {
+            kind: "category.other",
+            title: "A business chose Other as its category",
+            body: "Review its category details and set the right category before approval.",
+            link: "/admin",
+          });
+        }
         await executor.query(
           "INSERT INTO business_status_history (business_id,from_status,to_status,changed_by) VALUES ($1,'draft','pending_admin_approval',$2)",
           [request.params.businessId, user.id],

@@ -4,6 +4,7 @@ import type { Database } from "./database.js";
 import type { PublicUser } from "./auth-types.js";
 import { AuthError } from "./auth-service.js";
 import { BusinessError } from "./business-service.js";
+import { businessRoleFor } from "./staff-access.js";
 
 type RouteDependencies = {
   database: Database;
@@ -37,6 +38,9 @@ function requireCustomer(user: PublicUser): void {
 }
 
 export function registerServiceBookingRoutes(app: Express, { database, authenticate }: RouteDependencies): void {
+  // The owner and their staff can see and work bookings. Commission invoices stay with the owner.
+  const canWork = async (user: PublicUser, businessId: string) =>
+    user.roles.some((role) => role.key === "super_admin") || (await businessRoleFor(database, user, businessId)) !== null;
   const handle = (run: (request: Request, response: Response, user: PublicUser) => Promise<void>) =>
     async (request: Request, response: Response, next: NextFunction) => {
       try {
@@ -105,7 +109,7 @@ export function registerServiceBookingRoutes(app: Express, { database, authentic
   app.get("/api/v1/businesses/:businessId/appointments", handle(async (request, response, user) => {
     const businessId = String(request.params.businessId);
     const owner = await database.query<{ owner_user_id: string }>("SELECT owner_user_id FROM businesses WHERE id = $1", [businessId]);
-    if (!owner.rowCount || !ownerOrAdmin(user, owner.rows[0]!.owner_user_id)) throw new AuthError("ACCESS_DENIED", 403, "You do not own this business.");
+    if (!owner.rowCount || !(await canWork(user, businessId))) throw new AuthError("ACCESS_DENIED", 403, "You do not work for this business.");
     const result = await database.query(
       `SELECT a.id, a.starts_at, a.ends_at, a.status, a.amount_minor, a.notes,
               s.name AS service_name, p.name AS provider_name, u.full_name AS customer_name, c.commission_minor
@@ -129,7 +133,7 @@ export function registerServiceBookingRoutes(app: Express, { database, authentic
        FROM service_appointments a JOIN businesses b ON b.id = a.business_id WHERE a.id = $1`,
       [appointmentId],
     );
-    if (!found.rowCount || !ownerOrAdmin(user, found.rows[0]!.owner_user_id)) throw new AuthError("ACCESS_DENIED", 403, "You do not own this business.");
+    if (!found.rowCount || !(await canWork(user, found.rows[0]!.business_id))) throw new AuthError("ACCESS_DENIED", 403, "You do not work for this business.");
     const row = found.rows[0]!;
     if (row.status !== "pending") throw new BusinessError("INVALID_STATE", 409, "Only a pending booking can be confirmed.");
     const base = Number(row.amount_minor ?? 0);
@@ -151,11 +155,11 @@ export function registerServiceBookingRoutes(app: Express, { database, authentic
   // The owner marks a confirmed booking done.
   app.post("/api/v1/service-appointments/:appointmentId/complete", handle(async (request, response, user) => {
     const appointmentId = String(request.params.appointmentId);
-    const found = await database.query<{ owner_user_id: string; status: string }>(
-      `SELECT b.owner_user_id, a.status FROM service_appointments a JOIN businesses b ON b.id = a.business_id WHERE a.id = $1`,
+    const found = await database.query<{ owner_user_id: string; status: string; business_id: string }>(
+      `SELECT b.owner_user_id, a.status, a.business_id FROM service_appointments a JOIN businesses b ON b.id = a.business_id WHERE a.id = $1`,
       [appointmentId],
     );
-    if (!found.rowCount || !ownerOrAdmin(user, found.rows[0]!.owner_user_id)) throw new AuthError("ACCESS_DENIED", 403, "You do not own this business.");
+    if (!found.rowCount || !(await canWork(user, found.rows[0]!.business_id))) throw new AuthError("ACCESS_DENIED", 403, "You do not work for this business.");
     if (found.rows[0]!.status !== "confirmed") throw new BusinessError("INVALID_STATE", 409, "Only a confirmed booking can be completed.");
     await database.query("UPDATE service_appointments SET status = 'completed' WHERE id = $1", [appointmentId]);
     response.json({ data: { id: appointmentId, status: "completed" } });

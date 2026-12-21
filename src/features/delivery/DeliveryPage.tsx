@@ -11,6 +11,7 @@ import {
 } from "../../api/portal-api";
 import { PortalShell } from "../../app/PortalShell";
 import { NotificationsList } from "../business/NotificationsList";
+import { monthlyApi, type MonthlyStop } from "../../api/monthly-api";
 
 const nextStatus: Record<string, string | undefined> = {
   accepted: "reaching_pickup",
@@ -82,7 +83,59 @@ function DeliveryWorkspace() {
       </section>
     );
   }
-  return <Captain initialAvailability={profile?.availability ?? "offline"} name={profile?.fullName ?? ""} />;
+  return (
+    <>
+      <Captain initialAvailability={profile?.availability ?? "offline"} name={profile?.fullName ?? ""} />
+      <MonthlyStops />
+    </>
+  );
+}
+
+/** Monthly-order stops named to this delivery boy. Marking one delivered records the payout for it. */
+function MonthlyStops() {
+  const [stops, setStops] = useState<MonthlyStop[] | null>(null);
+  const [error, setError] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  function load() {
+    monthlyApi.assignedToMe()
+      .then((result) => setStops(result.items))
+      .catch((caught) => setError(errorMessage(caught, "Monthly stops could not be loaded.")));
+  }
+
+  useEffect(load, []);
+
+  async function delivered(stopId: string) {
+    setBusyId(stopId);
+    setError("");
+    try {
+      await monthlyApi.delivered(stopId);
+      load();
+    } catch (caught) {
+      setError(errorMessage(caught, "The stop could not be marked delivered."));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <section className="oss-card" style={{ maxWidth: 680, margin: "24px auto", display: "grid", gap: 10 }}>
+      <h2 style={{ marginTop: 0 }}>Monthly stops</h2>
+      {error && <p role="alert" className="oss-alert oss-alert-error">{error}</p>}
+      {stops === null && <p className="oss-muted">Loading…</p>}
+      {stops?.length === 0 && <p className="oss-muted">No monthly stops are assigned to you.</p>}
+      {stops?.map((stop) => (
+        <div key={stop.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", borderBottom: "1px solid #e8e4da", padding: "8px 0" }}>
+          <span>{stop.scheduled_date} · {stop.order_number}<br /><span className="oss-muted">{stop.delivery_address}</span></span>
+          <button type="button" className="oss-btn oss-btn-primary" disabled={busyId === stop.id || stop.payment_status !== "paid"}
+            title={stop.payment_status !== "paid" ? "Waiting for the OSS payment" : ""}
+            onClick={() => void delivered(stop.id)}>
+            Mark delivered
+          </button>
+        </div>
+      ))}
+    </section>
+  );
 }
 
 function ProfileForm({ onSaved }: { onSaved: () => void }) {

@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { apiRequest, errorMessage } from "../../api/api-client";
 import { getCurrentUser } from "../../api/auth-api";
 import { OrdersPanel } from "./BusinessPanels";
+import { BookingsPanel } from "./BookingsPanel";
+import { MonthlyOrdersPanel } from "./MonthlyOrdersPanel";
 
 type Membership = { business_id: string; business_name: string };
 
@@ -42,6 +44,8 @@ export function StaffOrdersPage() {
         <section key={membership.business_id} className="oss-card">
           <h2>{membership.business_name}</h2>
           <OrdersPanel businessId={membership.business_id} />
+          <BookingsPanel businessId={membership.business_id} />
+          <MonthlyOrdersPanel businessId={membership.business_id} />
         </section>
       ))}
     </main>
