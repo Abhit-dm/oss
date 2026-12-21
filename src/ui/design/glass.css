@@ -1,0 +1,64 @@
+/*
+ * The one site-wide surface system ("glass"). Loaded last in main.tsx so it applies to every page:
+ * the admin console, business and delivery dashboards, the customer marketplace, storefronts and auth.
+ * Change colours here, not per page.
+ */
+
+body {
+  min-height: 100vh;
+  background:
+    radial-gradient(900px 620px at 8% 12%, rgba(14, 107, 87, 0.26), transparent 60%),
+    radial-gradient(720px 520px at 94% 6%, rgba(233, 162, 59, 0.28), transparent 62%),
+    radial-gradient(820px 640px at 72% 98%, rgba(91, 118, 230, 0.20), transparent 60%),
+    linear-gradient(160deg, #e7f1ed 0%, #f7f1e6 100%);
+  background-attachment: fixed;
+}
+
+/* Frosted panels */
+.oss-header,
+.site-nav,
+.oss-subnav,
+.oss-tabbar,
+.oss-sidebar,
+.oss-card,
+.oss-kpi,
+.oss-hero,
+.oss-pincode-popover,
+.site-card {
+  background: rgba(255, 255, 255, 0.56);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  backdrop-filter: blur(18px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow: 0 8px 32px rgba(31, 38, 135, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.oss-header,
+.site-nav {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 6px 24px rgba(31, 38, 135, 0.08);
+}
+
+.oss-hero { border-radius: var(--radius-lg); }
+
+/* Fields and buttons sit on a clear white surface so their edges are always visible */
+.oss-input,
+.oss-search,
+.oss-pincode-btn,
+.oss-chip,
+.oss-filter-tabs button {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: var(--color-border-strong);
+}
+.oss-search input { background: transparent; }
+.oss-btn-outline { background: rgba(255, 255, 255, 0.9); }
+.oss-btn-outline:hover:not(:disabled) { background: rgba(14, 107, 87, 0.10); }
+
+/* Active navigation keeps the brand tint on glass */
+.oss-sidebar button[aria-current="page"],
+.oss-subnav a[aria-current="page"] { background: rgba(14, 107, 87, 0.14); }
+
+/* Browsers without backdrop blur get a near-solid panel so text stays readable */
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .oss-header, .site-nav, .oss-subnav, .oss-tabbar, .oss-sidebar, .oss-card,
+  .oss-kpi, .oss-hero, .oss-pincode-popover, .site-card { background: rgba(255, 255, 255, 0.96); }
+}
