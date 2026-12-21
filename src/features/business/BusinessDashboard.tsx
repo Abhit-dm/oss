@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Bus, Calculator, CalendarDays, ClipboardList, Globe, LayoutDashboard, MapPinned, Package, Percent, Receipt, Settings, Store, Truck, Wrench } from "lucide-react";
+import { Bus, Calculator, CalendarDays, ClipboardList, Globe, LayoutDashboard, MapPinned, Package, Percent, Receipt, Settings, Store, Truck, UsersRound, Wrench } from "lucide-react";
 import { apiRequest, errorMessage } from "../../api/api-client";
 import { businessApi, orderApi, type MyBusiness, type OrderSummary, type Product } from "../../api/portal-api";
 import { PortalShell } from "../../app/PortalShell";
@@ -7,8 +7,9 @@ import { OrdersPanel, PincodesPanel, WebsitePanel } from "./BusinessPanels";
 import { ProductsPanel } from "./ProductsPanel";
 import { BookingsPanel } from "./BookingsPanel";
 import { NotificationsList } from "./NotificationsList";
+import { StaffPanel } from "./StaffPanel";
 
-type Section = "overview" | "products" | "areas" | "website" | "orders" | "bookings";
+type Section = "overview" | "products" | "areas" | "website" | "orders" | "bookings" | "staff";
 
 const toolLinks: { href: string; label: string; icon: typeof Package }[] = [
   { href: "/marketplace", label: "Ecommerce", icon: Store },
@@ -28,6 +29,7 @@ const sections: { key: Section; label: string; icon: typeof Package }[] = [
   { key: "website", label: "Website", icon: Globe },
   { key: "orders", label: "Orders", icon: ClipboardList },
   { key: "bookings", label: "Bookings", icon: CalendarDays },
+  { key: "staff", label: "Staff", icon: UsersRound },
 ];
 
 export function BusinessDashboardPage() {
@@ -126,6 +128,7 @@ function BusinessWorkspace() {
         )}
         {section === "orders" && <OrdersPanel businessId={current.id} />}
         {section === "bookings" && <BookingsPanel businessId={current.id} />}
+        {section === "staff" && <StaffPanel businessId={current.id} />}
       </main>
     </div>
   );

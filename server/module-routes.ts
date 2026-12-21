@@ -6,6 +6,7 @@ import type { Database } from "./database.js";
 import type { PublicUser } from "./auth-types.js";
 import { AuthError } from "./auth-service.js";
 import { BusinessError } from "./business-service.js";
+import { channelFor } from "./sales-channel.js";
 
 type RouteDependencies = {
   database: Database;
@@ -220,10 +221,10 @@ export function registerModuleRoutes(app: Express, { database, authenticate }: R
       const reservationNumber = `HR-${randomBytes(4).toString("hex").toUpperCase()}`;
       const inserted = await executor.query<{ id: string }>(
         `INSERT INTO hotel_reservations (hotel_id, room_type_id, customer_id, reservation_number, check_in, check_out, adults, children, rooms,
-           meal_plan, subtotal_minor, tax_minor, payable_minor, payment_status, status, primary_guest_name, special_requests)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,0,$11,'pending','pending_confirmation',$12,$13) RETURNING id`,
+           meal_plan, subtotal_minor, tax_minor, payable_minor, payment_status, status, primary_guest_name, special_requests, channel)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,0,$11,'pending','pending_confirmation',$12,$13,$14) RETURNING id`,
         [hold.hotel_id, hold.room_type_id, user.id, reservationNumber, hold.check_in, hold.check_out, hold.adults, hold.children,
-          hold.rooms, hold.meal_plan, total, body.primaryGuestName, body.specialRequests ?? null],
+          hold.rooms, hold.meal_plan, total, body.primaryGuestName, body.specialRequests ?? null, channelFor(request.hostname)],
       );
       for (const night of nights) {
         await executor.query(

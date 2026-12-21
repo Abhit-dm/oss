@@ -33,9 +33,9 @@ export function registerHotelOwnerRoutes(app: Express, { database, authenticate 
     if (!uuidPattern.test(reservationId)) throw new BusinessError("VALIDATION_FAILED", 422, "A valid reservation id is required.");
     const found = await database.query<{
       id: string; status: string; reservation_number: string; payable_minor: string; business_id: string; owner_user_id: string;
-      room_type_id: string;
+      room_type_id: string; channel: string;
     }>(
-      `SELECT r.id, r.status, r.reservation_number, r.payable_minor, h.business_id, b.owner_user_id, r.room_type_id
+      `SELECT r.id, r.status, r.reservation_number, r.payable_minor, h.business_id, b.owner_user_id, r.room_type_id, r.channel
        FROM hotel_reservations r JOIN hotels h ON h.id = r.hotel_id JOIN businesses b ON b.id = h.business_id
        WHERE r.id = $1`,
       [reservationId],
@@ -70,14 +70,17 @@ export function registerHotelOwnerRoutes(app: Express, { database, authenticate 
           { account: "hotelIncome", creditMinor: total },
         ],
       });
-      await executor.query(
-        `INSERT INTO commission_invoices (business_id, source_type, source_id, invoice_number, base_minor, rate_percent, commission_minor)
-         VALUES ($1, 'hotel_reservation', $2, $3, $4, $5, $6)
-         ON CONFLICT (source_type, source_id) DO NOTHING`,
-        [row.business_id, reservationId, `COM-${Date.now()}-${randomBytes(3).toString("hex").toUpperCase()}`, total, HOTEL_COMMISSION_PERCENT, commission],
-      );
+      // Reservations made on the hotel's own subdomain carry no 1% commission.
+      if (row.channel === "oss") {
+        await executor.query(
+          `INSERT INTO commission_invoices (business_id, source_type, source_id, invoice_number, base_minor, rate_percent, commission_minor)
+           VALUES ($1, 'hotel_reservation', $2, $3, $4, $5, $6)
+           ON CONFLICT (source_type, source_id) DO NOTHING`,
+          [row.business_id, reservationId, `COM-${Date.now()}-${randomBytes(3).toString("hex").toUpperCase()}`, total, HOTEL_COMMISSION_PERCENT, commission],
+        );
+      }
     });
-    response.json({ data: { id: reservationId, status: "confirmed", commissionMinor: commission } });
+    response.json({ data: { id: reservationId, status: "confirmed", commissionMinor: row.channel === "oss" ? commission : 0 } });
   }));
 
   app.post("/api/v1/hotel-reservations/:reservationId/reject", handle(async (request, response, user) => {

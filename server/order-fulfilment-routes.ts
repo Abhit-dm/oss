@@ -4,6 +4,7 @@ import type { PublicUser } from "./auth-types.js";
 import { AuthError } from "./auth-service.js";
 import { BusinessError } from "./business-service.js";
 import { notifyUsers } from "./notifications.js";
+import { businessRoleFor } from "./staff-access.js";
 
 type RouteDependencies = {
   database: Database;
@@ -26,7 +27,8 @@ export function registerOrderFulfilmentRoutes(app: Express, { database, authenti
       );
       const row = found.rows[0];
       const isSuperAdmin = user.roles.some((role) => role.key === "super_admin");
-      if (!row || (String(row.owner_user_id) !== String(user.id) && !isSuperAdmin)) throw new AuthError("ACCESS_DENIED", 403, "You do not own this business.");
+      const role = row ? await businessRoleFor(database, user, String(row.business_id)) : null;
+      if (!row || (!role && !isSuperAdmin)) throw new AuthError("ACCESS_DENIED", 403, "You do not work for this business.");
       if (row.status !== "pending") throw new BusinessError("INVALID_STATE", 409, "Only a new order can be marked packed.");
       await database.transaction(async (executor) => {
         await executor.query("UPDATE orders SET status = 'packed' WHERE id = $1", [orderId]);

@@ -124,8 +124,8 @@ export function registerServiceBookingRoutes(app: Express, { database, authentic
   // The owner confirms a pending booking. The 1% commission is invoiced at this point.
   app.post("/api/v1/service-appointments/:appointmentId/confirm", handle(async (request, response, user) => {
     const appointmentId = String(request.params.appointmentId);
-    const found = await database.query<{ business_id: string; owner_user_id: string; amount_minor: string | null; status: string }>(
-      `SELECT a.business_id, b.owner_user_id, a.amount_minor, a.status
+    const found = await database.query<{ business_id: string; owner_user_id: string; amount_minor: string | null; status: string; channel: string }>(
+      `SELECT a.business_id, b.owner_user_id, a.amount_minor, a.status, a.channel
        FROM service_appointments a JOIN businesses b ON b.id = a.business_id WHERE a.id = $1`,
       [appointmentId],
     );
@@ -134,16 +134,18 @@ export function registerServiceBookingRoutes(app: Express, { database, authentic
     if (row.status !== "pending") throw new BusinessError("INVALID_STATE", 409, "Only a pending booking can be confirmed.");
     const base = Number(row.amount_minor ?? 0);
     const commission = Math.round((base * SERVICE_COMMISSION_PERCENT) / 100);
+    // Bookings made on the business's own subdomain carry no 1% commission.
+    const chargesCommission = row.channel === "oss";
     await database.transaction(async (executor) => {
       await executor.query("UPDATE service_appointments SET status = 'confirmed' WHERE id = $1", [appointmentId]);
-      await executor.query(
+      if (chargesCommission) await executor.query(
         `INSERT INTO commission_invoices (business_id, source_type, source_id, invoice_number, base_minor, rate_percent, commission_minor)
          VALUES ($1, 'service_appointment', $2, $3, $4, $5, $6)
          ON CONFLICT (source_type, source_id) DO NOTHING`,
         [row.business_id, appointmentId, `COM-${Date.now()}-${randomBytes(3).toString("hex").toUpperCase()}`, base, SERVICE_COMMISSION_PERCENT, commission],
       );
     });
-    response.json({ data: { id: appointmentId, status: "confirmed", commissionMinor: commission } });
+    response.json({ data: { id: appointmentId, status: "confirmed", commissionMinor: chargesCommission ? commission : 0 } });
   }));
 
   // The owner marks a confirmed booking done.

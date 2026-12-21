@@ -31,6 +31,9 @@ import { registerHotelOwnerRoutes } from "./hotel-owner-routes.js";
 import { notifyBusinessOwner, registerNotificationRoutes } from "./notifications.js";
 import { registerOrderFulfilmentRoutes } from "./order-fulfilment-routes.js";
 import { deliveryFeeFor, registerDeliveryPricingRoutes } from "./delivery-pricing.js";
+import { channelFor, isSubdomainHost } from "./sales-channel.js";
+import { businessRoleFor } from "./staff-access.js";
+import { registerStaffRoutes } from "./staff-routes.js";
 import {
   addOrderToRoute,
   assertPinCodeServiceable,
@@ -150,11 +153,6 @@ function parseCookies(header: string | undefined): Record<string, string> {
 
 /** Platform fee charged to product businesses on orders placed through the OSS platform (not on their own subdomain). */
 const PRODUCT_PLATFORM_FEE_PERCENT = 3;
-
-/** True when the request came in on a business subdomain (<name>.oss.abhitcare.cloud). Decided by the server, not the client. */
-function isSubdomainHost(hostname: string): boolean {
-  return /^[a-z0-9-]+\.oss\.abhitcare\.cloud$/i.test(hostname);
-}
 
 function tokenFromRequest(request: Request, cookieName: string): string | undefined {
   const authorization = request.get("authorization");
@@ -592,6 +590,7 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
     registerNotificationRoutes(app, { database, authenticate });
     registerOrderFulfilmentRoutes(app, { database, authenticate });
     registerDeliveryPricingRoutes(app, { database, authenticate });
+    registerStaffRoutes(app, { database, authenticate });
     registerBusinessRoutes(app, { database, authenticate });
     registerAdminConsoleRoutes(app, { database, authenticate });
     registerCatalogRoutes(app, { database, authenticate });
@@ -1288,9 +1287,9 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
       );
       if(appointments.rows.some((appointment)=>start<new Date(appointment.ends_at)&&end>new Date(appointment.starts_at))) throw new BusinessError("SLOT_CONFLICT",409,"Selected time is already booked.");
       const result=await db.query<{id:string}>(
-        `INSERT INTO service_appointments (business_id,service_id,provider_id,customer_id,starts_at,ends_at,status,amount_minor,notes)
-         VALUES ($1,$2,$3,$4,$5,$6,'pending',$7,$8) RETURNING id`,
-        [service.rows[0]!.business_id,body.serviceId,body.providerId,user.id,start.toISOString(),end.toISOString(),service.rows[0]!.sale_price_minor??service.rows[0]!.regular_price_minor??null,body.notes??null],
+        `INSERT INTO service_appointments (business_id,service_id,provider_id,customer_id,starts_at,ends_at,status,amount_minor,notes,channel)
+         VALUES ($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9) RETURNING id`,
+        [service.rows[0]!.business_id,body.serviceId,body.providerId,user.id,start.toISOString(),end.toISOString(),service.rows[0]!.sale_price_minor??service.rows[0]!.regular_price_minor??null,body.notes??null,channelFor(request.hostname)],
       );
       response.status(201).json({data:{id:result.rows[0]!.id,status:"pending",startsAt:start.toISOString(),endsAt:end.toISOString()}});
     }catch(error){next(error);}
@@ -2223,11 +2222,13 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
       const user=await authenticatedUser(request,auth,config);
       const tenantId=typeof request.query.businessId==="string"?request.query.businessId:undefined;
       let result;
-      if(user.roles.some((role)=>role.key==="business_owner")){
-        if(!tenantId) throw new BusinessError("VALIDATION_FAILED",422,"businessId is required.");
-        const owned=await businessDatabase().query("SELECT id FROM businesses WHERE id=$1 AND owner_user_id=$2",[tenantId,user.id]);
-        if(!owned.rowCount) throw new BusinessError("ACCESS_DENIED",403,"You do not own this business.");
+      const role=tenantId?await businessRoleFor(businessDatabase(),user,tenantId):null;
+      if(role){
+        // The owner and their staff see the business's orders. Staff see nothing outside this business.
         result=await businessDatabase().query("SELECT * FROM orders WHERE business_id=$1 ORDER BY created_at DESC",[tenantId]);
+      }else if(user.roles.some((role)=>role.key==="business_owner")){
+        if(!tenantId) throw new BusinessError("VALIDATION_FAILED",422,"businessId is required.");
+        throw new BusinessError("ACCESS_DENIED",403,"You do not own this business.");
       }else{
         result=await businessDatabase().query("SELECT * FROM orders WHERE customer_id=$1 ORDER BY created_at DESC",[user.id]);
       }

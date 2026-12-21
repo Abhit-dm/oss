@@ -17,6 +17,7 @@ import { ShopPage } from "./features/shop/ShopPage";
 import { TrackOrderPage } from "./features/shop/TrackOrderPage";
 import { OrdersPage } from "./features/shop/OrdersPage";
 import { DeliveryRatesPage } from "./features/admin/DeliveryRatesPage";
+import { StaffOrdersPage } from "./features/business/StaffOrdersPage";
 import { DeliveryPage } from "./features/delivery/DeliveryPage";
 import { AdminPortalPage } from "./features/admin/AdminPortal";
 import { AffiliatePortalPage } from "./features/affiliate/AffiliatePortal";
@@ -49,6 +50,7 @@ const pages: Record<string, React.ReactElement> = {
   "/track": <TrackOrderPage />,
   "/orders": <OrdersPage />,
   "/delivery-rates": <DeliveryRatesPage />,
+  "/staff": <StaffOrdersPage />,
   "/transport": <DeliveryPage />,
   "/delivery": <DeliveryPage />,
   "/admin": <AdminPortalPage />,
