@@ -4,6 +4,12 @@
  * Change colours here, not per page.
  */
 
+/* Surfaces are translucent everywhere, so the one backdrop shows through every page, auth screens included */
+:root {
+  --color-surface: rgba(255, 255, 255, 0.72);
+  --color-canvas: transparent;
+}
+
 body {
   min-height: 100vh;
   background:
@@ -24,7 +30,12 @@ body {
 .oss-kpi,
 .oss-hero,
 .oss-pincode-popover,
-.site-card {
+.site-card,
+.oss-auth-top,
+.oss-auth-card,
+.oss-portal-bar,
+.oss-footer,
+.oss-cart {
   background: rgba(255, 255, 255, 0.56);
   -webkit-backdrop-filter: blur(18px) saturate(170%);
   backdrop-filter: blur(18px) saturate(170%);
