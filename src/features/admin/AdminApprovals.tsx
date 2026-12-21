@@ -56,28 +56,38 @@ export function ListingApprovals() {
     }
   }
 
-  const empty = !pending.services.length && !pending.hotels.length;
+  const total = pending.services.length + pending.hotels.length;
   return (
-    <section className="oss-card" style={{ padding: "var(--space-6)" }}>
-      <h3 style={{ fontSize: "var(--text-h3)", marginBottom: "var(--space-4)" }}>Services and hotels</h3>
+    <section className="oss-card" aria-labelledby="listing-apps-title">
+      <div className="oss-admin-card-head">
+        <h2 id="listing-apps-title">Services and hotels</h2>
+        <span className="oss-count">{total} waiting</span>
+      </div>
+      <p className="oss-muted oss-admin-hint">Customers see a listing only after you approve it.</p>
       {error && <p className="oss-alert oss-alert-error" role="alert">{error}</p>}
-      {empty && !error && <p className="oss-muted">Nothing is waiting for review.</p>}
+      {total === 0 && !error && <StateMessage kind="empty" title="No listings waiting">Services and hotels appear here when owners send them in.</StateMessage>}
       {pending.services.map((service) => (
-        <div key={service.id} style={{ display: "flex", justifyContent: "space-between", gap: "var(--space-3)", flexWrap: "wrap", alignItems: "center", padding: "var(--space-3) 0", borderTop: "1px solid var(--color-border)" }}>
-          <span>Service: <strong>{service.name}</strong> · {service.business_name} · {service.duration_minutes} min</span>
-          <span style={{ display: "flex", gap: "var(--space-2)" }}>
-            <button className="oss-btn oss-btn-primary" type="button" disabled={busyId === service.id} onClick={() => void decide("services", service.id, "approve")}>Approve</button>
+        <div key={service.id} className="oss-admin-row">
+          <div>
+            <strong>{service.name}</strong>
+            <span className="oss-muted"> · Service · {service.business_name} · {service.duration_minutes} min</span>
+          </div>
+          <div className="oss-actions">
             <button className="oss-btn oss-btn-outline" type="button" disabled={busyId === service.id} onClick={() => void decide("services", service.id, "reject")}>Reject</button>
-          </span>
+            <button className="oss-btn oss-btn-primary" type="button" disabled={busyId === service.id} onClick={() => void decide("services", service.id, "approve")}>Approve</button>
+          </div>
         </div>
       ))}
       {pending.hotels.map((hotel) => (
-        <div key={hotel.id} style={{ display: "flex", justifyContent: "space-between", gap: "var(--space-3)", flexWrap: "wrap", alignItems: "center", padding: "var(--space-3) 0", borderTop: "1px solid var(--color-border)" }}>
-          <span>Hotel: <strong>{hotel.name}</strong> · {hotel.business_name} · {hotel.city ?? "—"} · {hotel.property_type}</span>
-          <span style={{ display: "flex", gap: "var(--space-2)" }}>
-            <button className="oss-btn oss-btn-primary" type="button" disabled={busyId === hotel.id} onClick={() => void decide("hotels", hotel.id, "approve")}>Approve</button>
+        <div key={hotel.id} className="oss-admin-row">
+          <div>
+            <strong>{hotel.name}</strong>
+            <span className="oss-muted"> · Hotel · {hotel.business_name} · {hotel.city ?? "—"} · {hotel.property_type}</span>
+          </div>
+          <div className="oss-actions">
             <button className="oss-btn oss-btn-outline" type="button" disabled={busyId === hotel.id} onClick={() => void decide("hotels", hotel.id, "reject")}>Reject</button>
-          </span>
+            <button className="oss-btn oss-btn-primary" type="button" disabled={busyId === hotel.id} onClick={() => void decide("hotels", hotel.id, "approve")}>Approve</button>
+          </div>
         </div>
       ))}
     </section>
@@ -200,13 +210,15 @@ export function BusinessApprovals() {
             <span className="oss-muted"> · {business.business_kind} · {business.requested_subdomain ?? "no web address"}</span>
           </div>
           <div className="oss-actions">
-            <input
-              className="oss-input oss-admin-receipt"
-              aria-label={`Cash receipt number for ${business.name}`}
-              placeholder="Cash receipt no."
-              value={receipts[business.id] ?? ""}
-              onChange={(event) => setReceipts((current) => ({ ...current, [business.id]: event.target.value }))}
-            />
+            <label className="oss-admin-receipt-field">
+              <span>Cash receipt no.</span>
+              <input
+                className="oss-input oss-admin-receipt"
+                placeholder="e.g. RCP-0123"
+                value={receipts[business.id] ?? ""}
+                onChange={(event) => setReceipts((current) => ({ ...current, [business.id]: event.target.value }))}
+              />
+            </label>
             <button type="button" className="oss-btn oss-btn-outline" onClick={() => void recordCash(business.id)}>Record ₹999 cash</button>
             <button type="button" className="oss-btn oss-btn-primary" onClick={() => void approve(business.id)}>Approve</button>
           </div>

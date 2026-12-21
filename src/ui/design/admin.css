@@ -91,3 +91,38 @@
 @media (max-width: 899px) {
   .oss-chart-grid-two { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ---------- Glass console: frosted panels over a soft colour backdrop ---------- */
+.oss-admin {
+  background:
+    radial-gradient(900px 620px at 8% 12%, rgba(14, 107, 87, 0.30), transparent 60%),
+    radial-gradient(720px 520px at 94% 6%, rgba(233, 162, 59, 0.32), transparent 62%),
+    radial-gradient(820px 640px at 72% 98%, rgba(91, 118, 230, 0.24), transparent 60%),
+    linear-gradient(160deg, #e7f1ed 0%, #f7f1e6 100%);
+  background-attachment: fixed;
+}
+.oss-admin .oss-sidebar,
+.oss-admin .oss-card,
+.oss-admin .oss-kpi {
+  background: rgba(255, 255, 255, 0.52);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  backdrop-filter: blur(18px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow: 0 8px 32px rgba(31, 38, 135, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .oss-admin .oss-sidebar,
+  .oss-admin .oss-card,
+  .oss-admin .oss-kpi { background: rgba(255, 255, 255, 0.96); }
+}
+.oss-admin .oss-input,
+.oss-admin .oss-admin-search .oss-input {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: var(--color-border-strong);
+}
+.oss-admin .oss-filter-tabs button { background: rgba(255, 255, 255, 0.85); border-color: var(--color-border-strong); }
+.oss-admin .oss-filter-tabs button[aria-pressed="true"] { background: var(--color-primary); border-color: var(--color-primary); }
+.oss-admin .oss-sidebar button[aria-current="page"] { background: rgba(14, 107, 87, 0.14); }
+
+.oss-admin-receipt-field { display: grid; gap: 4px; font-size: var(--text-caption); font-weight: 600; color: var(--color-text-muted); }
+.oss-admin-receipt-field .oss-admin-receipt { width: 180px; }

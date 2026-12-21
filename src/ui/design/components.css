@@ -100,8 +100,9 @@ img { max-width: 100%; display: block; }
 .oss-field { display: grid; gap: 6px; font-size: var(--text-small); font-weight: 600; }
 .oss-input {
   min-height: var(--touch-min); padding: 0 var(--space-4); border-radius: var(--radius-sm);
-  border: 1px solid var(--color-border); background: var(--color-surface); font: inherit; font-weight: 400; color: var(--color-text);
+  border: 1.5px solid var(--color-border-strong); background: #ffffff; font: inherit; font-weight: 400; color: var(--color-text);
 }
+.oss-input::placeholder { color: #7a827d; opacity: 1; }
 .oss-input:focus { outline: 3px solid var(--color-focus); outline-offset: 0; border-color: transparent; }
 .oss-field-hint { font-size: var(--text-caption); color: var(--color-text-muted); font-weight: 400; }
 .oss-field-error { font-size: var(--text-caption); color: var(--color-error); font-weight: 500; }
