@@ -217,10 +217,10 @@ export function WebsitePanel({
       <section className="oss-card" style={{ display: "grid", gap: 14 }}>
         <h2 style={{ margin: 0, fontSize: 18 }}>3. Your details</h2>
         <div className="oss-form-grid">
-          <label className="oss-field">Heading<input value={heading} onChange={(event) => setHeading(event.target.value)} /></label>
-          <label className="oss-field">Tagline<input value={tagline} onChange={(event) => setTagline(event.target.value)} /></label>
-          <label className="oss-field">Contact phone<input value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
-          <label className="oss-field">Address<input value={address} onChange={(event) => setAddress(event.target.value)} /></label>
+          <label className="oss-field">Heading<input className="oss-input" value={heading} onChange={(event) => setHeading(event.target.value)} /></label>
+          <label className="oss-field">Tagline<input className="oss-input" value={tagline} onChange={(event) => setTagline(event.target.value)} /></label>
+          <label className="oss-field">Contact phone<input className="oss-input" value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
+          <label className="oss-field">Address<input className="oss-input" value={address} onChange={(event) => setAddress(event.target.value)} /></label>
         </div>
         <div className="oss-actions" style={{ justifyContent: "flex-start" }}>
           <button type="button" className="oss-btn oss-btn-outline" onClick={() => void saveDraft()}>Save draft</button>
