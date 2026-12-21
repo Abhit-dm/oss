@@ -34,6 +34,7 @@ import { deliveryFeeFor, registerDeliveryPricingRoutes } from "./delivery-pricin
 import { channelFor, isSubdomainHost } from "./sales-channel.js";
 import { businessRoleFor } from "./staff-access.js";
 import { registerStaffRoutes } from "./staff-routes.js";
+import { registerCodLedgerRoutes } from "./cod-ledger-routes.js";
 import { registerMonthlyOrderRoutes } from "./monthly-order-routes.js";
 import {
   addOrderToRoute,
@@ -592,6 +593,7 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
     registerOrderFulfilmentRoutes(app, { database, authenticate });
     registerDeliveryPricingRoutes(app, { database, authenticate });
     registerStaffRoutes(app, { database, authenticate });
+    registerCodLedgerRoutes(app, { database, authenticate });
     registerMonthlyOrderRoutes(app, { database, authenticate });
     registerBusinessRoutes(app, { database, authenticate });
     registerAdminConsoleRoutes(app, { database, authenticate });
@@ -2525,14 +2527,19 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
         await executor.query("INSERT INTO delivery_status_history (assignment_id,from_status,to_status,changed_by,note) VALUES ($1,$2,$3,$4,$5)",[request.params.assignmentId,assignment.rows[0]!.status,body.status,user.id,body.note??null]);
         if(body.status==="delivered"){
           // Cash on delivery is collected at the door, so the order is paid when it is delivered.
-          const order=await executor.query<{business_id:string;order_number:string;subtotal_minor:string;discount_minor:string;tax_minor:string;payable_minor:string}>(
+          const order=await executor.query<{id:string;business_id:string;order_number:string;subtotal_minor:string;discount_minor:string;tax_minor:string;payable_minor:string}>(
             `UPDATE orders SET status='delivered',payment_status='paid'
              WHERE id=(SELECT order_id FROM delivery_assignments WHERE id=$1) AND status<>'delivered'
-             RETURNING business_id,order_number,subtotal_minor,discount_minor,tax_minor,payable_minor`,
+             RETURNING id,business_id,order_number,subtotal_minor,discount_minor,tax_minor,payable_minor`,
             [request.params.assignmentId],
           );
           if(order.rowCount){
             const row=order.rows[0]!;
+            // The delivery boy holds the cash until they hand it in to OSS (see cod-ledger-routes).
+            await executor.query(
+              "INSERT INTO cod_ledger_entries (delivery_user_id,kind,order_id,amount_minor) VALUES ($1,'collected',$2,$3) ON CONFLICT DO NOTHING",
+              [user.id,row.id,Number(row.payable_minor)],
+            );
             await postAutoEntry(executor,{businessId:row.business_id,key:`order:${row.order_number}`,description:`Order ${row.order_number} delivered`,entryDate:todayInIndia(),lines:[
               {account:"cash",debitMinor:Number(row.payable_minor)},
               {account:"shopSales",creditMinor:Number(row.subtotal_minor)-Number(row.discount_minor)},

@@ -12,6 +12,7 @@ import {
 import { PortalShell } from "../../app/PortalShell";
 import { NotificationsList } from "../business/NotificationsList";
 import { monthlyApi, type MonthlyStop } from "../../api/monthly-api";
+import { codApi, type CodBalance } from "../../api/cod-api";
 
 const nextStatus: Record<string, string | undefined> = {
   accepted: "reaching_pickup",
@@ -86,8 +87,38 @@ function DeliveryWorkspace() {
   return (
     <>
       <Captain initialAvailability={profile?.availability ?? "offline"} name={profile?.fullName ?? ""} />
+      <CashBalance />
       <MonthlyStops />
     </>
+  );
+}
+
+/** Cash collected at the door that this delivery boy still has to hand in to OSS. */
+function CashBalance() {
+  const [balance, setBalance] = useState<CodBalance | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    codApi.myBalance()
+      .then(setBalance)
+      .catch((caught) => setError(errorMessage(caught, "Your cash balance could not be loaded.")));
+  }, []);
+
+  return (
+    <section className="oss-card" style={{ maxWidth: 680, margin: "24px auto", display: "grid", gap: 8 }}>
+      <h2 style={{ marginTop: 0 }}>Cash to hand in to OSS</h2>
+      {error && <p role="alert" className="oss-alert oss-alert-error">{error}</p>}
+      {balance && (
+        <>
+          <p><strong>{rupees(balance.balanceMinor)}</strong> <span className="oss-muted">collected {rupees(balance.collectedMinor)} · handed in {rupees(balance.submittedMinor)}</span></p>
+          {balance.entries.slice(0, 10).map((entry, index) => (
+            <p key={index} className="oss-muted" style={{ margin: 0 }}>
+              {entry.kind === "collected" ? "Collected" : "Handed in"} {rupees(Number(entry.amount_minor))}{entry.order_number ? ` · ${entry.order_number}` : ""}
+            </p>
+          ))}
+        </>
+      )}
+    </section>
   );
 }
 
