@@ -405,6 +405,8 @@ export type AdminDashboard = {
   affiliatePayableLiabilities: { payable: string | number };
   support: { total: number; pending: number };
   systemIncidents: { open_count: number };
+  orderStatus: { status: string; count: number }[];
+  dailyActivity: { day: string; orders: number; businesses: number }[];
   generatedAt: string;
 };
 

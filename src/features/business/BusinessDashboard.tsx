@@ -10,6 +10,7 @@ import { NotificationsList } from "./NotificationsList";
 import { StaffPanel } from "./StaffPanel";
 import { MonthlyOrdersPanel } from "./MonthlyOrdersPanel";
 import { PayoutsPanel } from "./PayoutsPanel";
+import { DonutChart } from "../../ui/charts/Charts";
 
 type Section = "overview" | "products" | "areas" | "website" | "orders" | "bookings" | "monthly" | "payouts" | "staff";
 
@@ -99,8 +100,9 @@ function BusinessWorkspace() {
         {section === "overview" && <OnboardingChecklist businessId={current.id} />}
         <div className="oss-page-head">
           <div>
+            <span className="oss-eyebrow">{current.name} · Business dashboard</span>
             <h1>{sections.find((item) => item.key === section)?.label}</h1>
-            <span className="oss-muted">{current.name}{current.requestedSubdomain ? ` · ${current.requestedSubdomain}.oss.abhitcare.cloud` : ""}</span>
+            <span className="oss-muted">{current.requestedSubdomain ? `Your website: ${current.requestedSubdomain}.oss.abhitcare.cloud` : "Set a web address in Business profile"}</span>
           </div>
           {businesses.length > 1 && (
             <label className="oss-field">
@@ -156,6 +158,11 @@ function Overview({ businessId }: { businessId: string }) {
 
   const live = useMemo(() => products?.filter((product) => product.status === "active").length ?? 0, [products]);
   const pending = useMemo(() => orders?.filter((order) => !["delivered", "cancelled"].includes(order.status)).length ?? 0, [orders]);
+  const ordersByStatus = useMemo(() => {
+    const counts = new Map<string, number>();
+    orders?.forEach((order) => counts.set(order.status, (counts.get(order.status) ?? 0) + 1));
+    return [...counts].map(([status, value]) => ({ label: status.replace(/_/g, " "), value }));
+  }, [orders]);
 
   return (
     <div style={{ display: "grid", gap: 16 }}>
@@ -166,6 +173,10 @@ function Overview({ businessId }: { businessId: string }) {
         <div className="oss-card oss-kpi"><span>Open orders</span><strong>{orders ? pending : "…"}</strong></div>
         <div className="oss-card oss-kpi"><span>Orders all time</span><strong>{orders ? orders.length : "…"}</strong></div>
       </div>
+      <section className="oss-card oss-chart-card" aria-labelledby="owner-orders-title">
+        <h2 id="owner-orders-title">Orders by status</h2>
+        {orders ? <DonutChart segments={ordersByStatus} label="Your orders by status" /> : <p className="oss-muted">Loading…</p>}
+      </section>
       <div className="oss-card">
         <h2 style={{ marginTop: 0, fontSize: 18 }}>Get your store ready</h2>
         <ol className="oss-muted" style={{ paddingLeft: 18, lineHeight: 1.9 }}>

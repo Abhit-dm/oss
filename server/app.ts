@@ -2380,7 +2380,7 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
         subscriptions,subscriptionRevenue,commissions,affiliateLiabilities,
         tickets,incidents,
       ]=await Promise.all([
-        db.query("SELECT COUNT(*)::int AS total,COUNT(*) FILTER (WHERE status='active')::int AS active,COUNT(*) FILTER (WHERE status='pending')::int AS pending,COUNT(*) FILTER (WHERE status='suspended')::int AS suspended FROM businesses"),
+        db.query("SELECT COUNT(*)::int AS total,COUNT(*) FILTER (WHERE status='active')::int AS active,COUNT(*) FILTER (WHERE status='pending_admin_approval')::int AS pending,COUNT(*) FILTER (WHERE status='suspended')::int AS suspended FROM businesses"),
         db.query("SELECT COUNT(*)::int AS total FROM users u JOIN user_role_assignments ura ON ura.user_id=u.id JOIN roles r ON r.id=ura.role_id WHERE r.role_key='customer' AND ura.revoked_at IS NULL"),
         db.query("SELECT COUNT(*)::int AS total FROM user_role_assignments ura JOIN roles r ON r.id=ura.role_id WHERE r.role_key IN ('oss_employee','crm_executive','finance_admin') AND ura.revoked_at IS NULL"),
         db.query("SELECT COUNT(*)::int AS total,COUNT(*) FILTER (WHERE status='active')::int AS active,COUNT(*) FILTER (WHERE status='pending_verification' OR status='pending_approval')::int AS pending FROM affiliates"),
@@ -2392,6 +2392,10 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
         db.query("SELECT COALESCE(SUM(commission_minor) FILTER (WHERE status IN ('pending','payable')),0) AS payable FROM billing_commissions"),
         db.query("SELECT COUNT(*)::int AS total,COUNT(*) FILTER (WHERE status IN ('open','assigned','in_progress','waiting_for_customer'))::int AS pending FROM crm_support_tickets"),
         db.query("SELECT COUNT(*)::int AS open_count FROM platform_incidents WHERE resolved_at IS NULL"),
+      ]);
+      const [orderStatus,dailyActivity]=await Promise.all([
+        db.query("SELECT status,COUNT(*)::int AS count FROM orders GROUP BY status ORDER BY count DESC"),
+        db.query("SELECT d::date AS day,COALESCE(o.count,0)::int AS orders,COALESCE(b.count,0)::int AS businesses FROM generate_series(CURRENT_DATE-13,CURRENT_DATE,INTERVAL '1 day') d LEFT JOIN (SELECT created_at::date AS day,COUNT(*)::int AS count FROM orders GROUP BY 1) o ON o.day=d::date LEFT JOIN (SELECT created_at::date AS day,COUNT(*)::int AS count FROM businesses GROUP BY 1) b ON b.day=d::date ORDER BY d"),
       ]);
       response.json({data:{
         businesses:businesses.rows[0],
@@ -2406,6 +2410,8 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
         affiliatePayableLiabilities:affiliateLiabilities.rows[0],
         support:tickets.rows[0],
         systemIncidents:incidents.rows[0],
+        orderStatus:orderStatus.rows,
+        dailyActivity:dailyActivity.rows,
         generatedAt:new Date().toISOString(),
       }});
     }catch(error){next(error);}

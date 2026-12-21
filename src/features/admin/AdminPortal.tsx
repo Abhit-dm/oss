@@ -30,6 +30,12 @@ const sections: Section[] = [
   { key: "health", label: "System health", description: "API, database and open incidents.", icon: Activity, superOnly: true },
 ];
 
+const adminGroups: { title: string; keys: Section["key"][] }[] = [
+  { title: "Overview", keys: ["overview"] },
+  { title: "Operations", keys: ["approvals", "businesses", "orders", "customers", "affiliates"] },
+  { title: "Team & platform", keys: ["staff", "support", "audit", "health"] },
+];
+
 export function AdminPortalPage() {
   return (
     <PortalShell title="OSS operations" allowedRoles={["super_admin", "oss_employee"]}>
@@ -50,19 +56,28 @@ function AdminConsole({ user }: { user: AuthUser }) {
     <div className="oss-app oss-admin">
       <aside className="oss-sidebar" aria-label="Operations navigation">
         <div className="oss-sidebar-title">Operations console</div>
-        {visible.map((section) => {
-          const Icon = section.icon;
-          const selected = section.key === active.key;
+        {adminGroups.map((group) => {
+          const items = visible.filter((section) => group.keys.includes(section.key));
+          if (items.length === 0) return null;
           return (
-            <button
-              key={section.key}
-              type="button"
-              className={selected ? "active" : ""}
-              aria-current={selected ? "page" : undefined}
-              onClick={() => setCurrent(section.key)}
-            >
-              <Icon size={16} aria-hidden="true" /> {section.label}
-            </button>
+            <div key={group.title} className="oss-admin-group">
+              <div className="oss-sidebar-title" style={{ marginTop: 12 }}>{group.title}</div>
+              {items.map((section) => {
+                const Icon = section.icon;
+                const selected = section.key === active.key;
+                return (
+                  <button
+                    key={section.key}
+                    type="button"
+                    className={selected ? "active" : ""}
+                    aria-current={selected ? "page" : undefined}
+                    onClick={() => setCurrent(section.key)}
+                  >
+                    <Icon size={16} aria-hidden="true" /> {section.label}
+                  </button>
+                );
+              })}
+            </div>
           );
         })}
       </aside>
@@ -70,6 +85,7 @@ function AdminConsole({ user }: { user: AuthUser }) {
       <main className="oss-main">
         <div className="oss-page-head">
           <div>
+            <span className="oss-eyebrow">{adminGroups.find((group) => group.keys.includes(active.key))?.title ?? "Operations"}</span>
             <h1>{active.label}</h1>
             <span className="oss-muted">{active.description}</span>
           </div>

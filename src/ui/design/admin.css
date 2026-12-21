@@ -63,3 +63,31 @@
 
 .oss-admin-role { min-height: 36px; width: 160px; }
 .oss-danger-text { color: var(--color-error); }
+
+/* Page header shared by the admin and business dashboards: a small eyebrow line above the title. */
+.oss-eyebrow {
+  display: block; margin-bottom: 4px; font-size: var(--text-caption); font-weight: 700;
+  letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-primary);
+}
+.oss-page-head h1 { margin: 0; }
+
+/* Charts */
+.oss-chart { display: block; width: 100%; height: auto; }
+.oss-chart-grid { stroke: var(--color-border); stroke-width: 1; }
+.oss-chart-axis { font-size: 11px; fill: var(--color-text-muted); }
+.oss-chart-bar { fill: var(--color-primary); opacity: 0.88; }
+.oss-chart-bar:hover { opacity: 1; }
+.oss-chart-track { stroke: var(--color-surface-muted); }
+.oss-donut-total { font-size: 18px; font-weight: 700; fill: var(--color-text); }
+.oss-donut { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+.oss-legend { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); font-size: var(--text-small); min-width: 180px; flex: 1 1 180px; }
+.oss-legend li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; }
+.oss-legend strong { text-align: right; }
+.oss-swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.oss-chart-card { display: grid; gap: var(--space-3); }
+.oss-chart-card h2 { margin: 0; font-size: var(--text-h3); }
+.oss-chart-card .oss-admin-hint { margin: 0; }
+.oss-chart-grid-two { display: grid; gap: var(--space-5); grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; }
+@media (max-width: 899px) {
+  .oss-chart-grid-two { grid-template-columns: minmax(0, 1fr); }
+}
