@@ -101,6 +101,12 @@ export type RouteStop = {
   deliveryAddress: string;
   codAmountMinor: number;
   orderId: string | null;
+  /** Order of visiting, nearest-first from the store. */
+  sequence: number;
+  /** Letter of the group of nearby stops, or null when the stop has no location. */
+  groupLabel: string | null;
+  latitude: number | null;
+  longitude: number | null;
 };
 
 export type ClaimedRoute = {
@@ -108,6 +114,7 @@ export type ClaimedRoute = {
   pinCode: string;
   status: string;
   businessName: string;
+  pickup: { latitude: number; longitude: number } | null;
   stops: RouteStop[];
 };
 

@@ -13,6 +13,7 @@ import { PortalShell } from "../../app/PortalShell";
 import { NotificationsList } from "../business/NotificationsList";
 import { monthlyApi, type MonthlyStop } from "../../api/monthly-api";
 import { codApi, type CodBalance } from "../../api/cod-api";
+import { RouteMap } from "../../ui/maps/RouteMap";
 
 const nextStatus: Record<string, string | undefined> = {
   accepted: "reaching_pickup",
@@ -303,6 +304,7 @@ function Captain({ initialAvailability, name }: { initialAvailability: Availabil
             <h2 style={{ margin: 0, fontSize: 18 }}>Current trip · {route.businessName}</h2>
             <span className="oss-pill">Pincode {route.pinCode}</span>
           </div>
+          <RouteMap pickup={route.pickup} stops={route.stops} />
           {route.stops.map((stop, index) => (
             <StopStep
               key={stop.id}
@@ -354,7 +356,7 @@ function StopStep({
       <div style={{ flex: 1 }}>
         <strong>Stop {index + 1}: {stop.deliveryAddress}</strong>
         <div className="oss-muted" style={{ fontSize: 13 }}>
-          {stepLabel[stop.status] ?? stop.status} · Collect {rupees(stop.codAmountMinor)} cash
+          {stepLabel[stop.status] ?? stop.status} · Collect {rupees(stop.codAmountMinor)} cash{stop.groupLabel ? ` · Group ${stop.groupLabel}` : ""}
         </div>
         {isCurrent && (
           <div className="oss-actions" style={{ justifyContent: "flex-start", marginTop: 8 }}>

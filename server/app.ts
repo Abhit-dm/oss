@@ -2225,9 +2225,13 @@ export function createApp(config: AppConfig, auth: AuthService, repository: Auth
             if(!updated.rowCount) throw new BusinessError("OUT_OF_STOCK",409,"Stock changed while checkout was in progress.");
           }
         }
+        const storeLocation=await executor.query<{latitude:string|null;longitude:string|null}>("SELECT latitude,longitude FROM businesses WHERE id=$1",[body.businessId]);
+        const pointOf=(latitude:string|null,longitude:string|null)=>latitude===null||longitude===null?null:{latitude:Number(latitude),longitude:Number(longitude)};
         await addOrderToRoute(executor,{
           businessId:body.businessId,orderId:order.rows[0]!.id,pinCode:address.rows[0]!.pin_code,
           pickupAddress:pickup.rows[0]?.line??null,deliveryAddress,codMinor:body.paymentMethod==="cod"?subtotal+taxMinor+deliveryFee:0,
+          pickup:pointOf(storeLocation.rows[0]?.latitude??null,storeLocation.rows[0]?.longitude??null),
+          drop:pointOf(address.rows[0]!.latitude,address.rows[0]!.longitude),
         });
         await executor.query("DELETE FROM cart_items WHERE cart_id=$1",[cart.rows[0]!.id]);
         await notifyBusinessOwner(executor,body.businessId,{kind:"order.new",title:`New order ${orderNumber}`,body:`Cash on delivery: ₹${((subtotal+taxMinor-discountMinor)/100).toFixed(2)}`,link:"/business"});

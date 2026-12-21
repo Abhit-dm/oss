@@ -4,6 +4,7 @@ import type { Database, QueryExecutor } from "./database.js";
 import type { PublicUser } from "./auth-types.js";
 import { AuthError } from "./auth-service.js";
 import { BusinessError } from "./business-service.js";
+import { planRouteStops, type Point } from "./route-grouping.js";
 
 const TERMINAL_ASSIGNMENT_STATUSES = ["delivered", "failed", "cancelled", "returned"] as const;
 
@@ -42,6 +43,8 @@ export async function addOrderToRoute(
     pickupAddress: string | null;
     deliveryAddress: string;
     codMinor: number;
+    pickup: Point | null;
+    drop: Point | null;
   },
 ): Promise<string> {
   const open = await executor.query<{ id: string }>(
@@ -60,9 +63,11 @@ export async function addOrderToRoute(
   }
   await executor.query(
     `INSERT INTO delivery_assignments
-       (business_id, order_id, route_id, status, pickup_address, delivery_address, cod_amount_minor)
-     VALUES ($1, $2, $3, 'assigned', $4, $5, $6)`,
-    [input.businessId, input.orderId, routeId, input.pickupAddress, input.deliveryAddress, input.codMinor],
+       (business_id, order_id, route_id, status, pickup_address, delivery_address, cod_amount_minor,
+        pickup_latitude, pickup_longitude, delivery_latitude, delivery_longitude)
+     VALUES ($1, $2, $3, 'assigned', $4, $5, $6, $7, $8, $9, $10)`,
+    [input.businessId, input.orderId, routeId, input.pickupAddress, input.deliveryAddress, input.codMinor,
+      input.pickup?.latitude ?? null, input.pickup?.longitude ?? null, input.drop?.latitude ?? null, input.drop?.longitude ?? null],
   );
   return routeId;
 }
@@ -297,29 +302,47 @@ export function registerDeliveryRoutingRoutes(app: Express, { database, authenti
       const stops = await database.query<{
         id: string; route_id: string; status: string; delivery_address: string;
         pickup_address: string | null; cod_amount_minor: string; order_id: string | null;
+        pickup_latitude: string | null; pickup_longitude: string | null;
+        delivery_latitude: string | null; delivery_longitude: string | null;
       }>(
-        `SELECT id, route_id, status, delivery_address, pickup_address, cod_amount_minor::text, order_id
+        `SELECT id, route_id, status, delivery_address, pickup_address, cod_amount_minor::text, order_id,
+                pickup_latitude::text, pickup_longitude::text, delivery_latitude::text, delivery_longitude::text
          FROM delivery_assignments WHERE delivery_profile_id = $1 AND route_id IS NOT NULL
          ORDER BY created_at`,
         [profile.id],
       );
+      const toPoint = (latitude: string | null, longitude: string | null): Point | null =>
+        latitude === null || longitude === null ? null : { latitude: Number(latitude), longitude: Number(longitude) };
       response.json({
-        data: routes.rows.map((route) => ({
-          id: route.id,
-          pinCode: route.pin_code,
-          status: route.status,
-          businessName: route.business_name,
-          stops: stops.rows
-            .filter((stop) => stop.route_id === route.id)
-            .map((stop) => ({
-              id: stop.id,
-              status: stop.status,
-              pickupAddress: stop.pickup_address,
-              deliveryAddress: stop.delivery_address,
-              codAmountMinor: Number(stop.cod_amount_minor),
-              orderId: stop.order_id,
-            })),
-        })),
+        data: routes.rows.map((route) => {
+          const routeStops = stops.rows.filter((stop) => stop.route_id === route.id);
+          // Every stop on a route shares the store, so the first stop's pickup point is the store.
+          const pickup = routeStops[0] ? toPoint(routeStops[0].pickup_latitude, routeStops[0].pickup_longitude) : null;
+          const planned = planRouteStops(routeStops.map((stop) => toPoint(stop.delivery_latitude, stop.delivery_longitude)), pickup);
+          return {
+            id: route.id,
+            pinCode: route.pin_code,
+            status: route.status,
+            businessName: route.business_name,
+            pickup,
+            stops: planned.map((plan) => {
+              const stop = routeStops[plan.index]!;
+              const drop = toPoint(stop.delivery_latitude, stop.delivery_longitude);
+              return {
+                id: stop.id,
+                status: stop.status,
+                pickupAddress: stop.pickup_address,
+                deliveryAddress: stop.delivery_address,
+                codAmountMinor: Number(stop.cod_amount_minor),
+                orderId: stop.order_id,
+                sequence: plan.sequence,
+                groupLabel: plan.groupLabel,
+                latitude: drop?.latitude ?? null,
+                longitude: drop?.longitude ?? null,
+              };
+            }),
+          };
+        }),
       });
     } catch (error) {
       next(error);
