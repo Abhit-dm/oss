@@ -255,10 +255,11 @@ img { max-width: 100%; display: block; }
   .oss-hero { padding: var(--space-5); }
   .oss-hero h1 { font-size: 1.85rem; }
   .oss-hero-lede { font-size: 1rem; }
-  .oss-hero-form-row { flex-wrap: nowrap; }
-  .oss-hero-form-row .oss-input { min-width: 0; }
-  .oss-hero-form-row .oss-btn { flex-shrink: 0; white-space: nowrap; padding: 0 var(--space-4); }
-  .oss-field-hint { overflow-wrap: anywhere; }
+  .oss-hero-form, .oss-hero-form .oss-field { min-width: 0; max-width: 100%; }
+  .oss-hero-form-row { flex-wrap: wrap; }
+  .oss-hero-form-row .oss-input { flex: 1 1 100%; min-width: 0; width: 100%; }
+  .oss-hero-form-row .oss-btn { flex: 1 1 100%; white-space: nowrap; }
+  .oss-field-hint { display: block; overflow-wrap: anywhere; }
   .oss-hero-trust { flex-wrap: wrap; }
   .oss-section-head a, .oss-section-head .oss-link { white-space: nowrap; }
   .oss-header-actions .oss-icon-label { display: none; }
